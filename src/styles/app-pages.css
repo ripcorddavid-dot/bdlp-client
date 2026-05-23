@@ -2529,7 +2529,7 @@
 	padding: 8px;
 	border: 1px solid color-mix(in srgb, var(--bdlp-calendar-state-color) 18%, var(--bdlp-border-soft));
 	border-left: 4px solid var(--bdlp-calendar-state-color);
-	background: color-mix(in srgb, var(--bdlp-calendar-state-color) 9%, #ffffff);
+	background: color-mix(in srgb, var(--bdlp-calendar-state-color) 9%, var(--bdlp-surface));
 	color: var(--bdlp-text);
 	font: inherit;
 	text-align: left;
@@ -2540,7 +2540,7 @@
 
 .bdlp-calendar-event:hover,
 .bdlp-calendar-event:focus-visible {
-	background: color-mix(in srgb, var(--bdlp-calendar-state-color) 15%, #ffffff);
+	background: color-mix(in srgb, var(--bdlp-calendar-state-color) 15%, var(--bdlp-surface));
 	outline: 2px solid color-mix(in srgb, var(--bdlp-calendar-state-color) 46%, transparent);
 	outline-offset: 1px;
 }
@@ -2628,7 +2628,7 @@
 	max-width: 100%;
 	padding: 3px 6px;
 	border: 1px solid color-mix(in srgb, var(--bdlp-calendar-state-color) 18%, var(--bdlp-border-soft));
-	background: color-mix(in srgb, var(--bdlp-calendar-state-color) 8%, #ffffff);
+	background: color-mix(in srgb, var(--bdlp-calendar-state-color) 8%, var(--bdlp-surface));
 	color: var(--bdlp-calendar-state-color);
 	font-size: 10px;
 	font-weight: 800;
@@ -6934,7 +6934,7 @@ body.bdlp-calendar-image-viewer-open {
 	min-height: 112px;
 	padding: 16px;
 	border: 1px solid var(--bdlp-border-soft);
-	background: color-mix(in srgb, var(--bdlp-card-bg) 78%, #ffffff);
+	background: color-mix(in srgb, var(--bdlp-card-bg) 88%, var(--bdlp-surface-2));
 }
 
 .bdlp-n8n-command-panel span,
@@ -7053,7 +7053,7 @@ body.bdlp-calendar-image-viewer-open {
 	min-height: 92px;
 	padding: 14px;
 	border: 1px solid color-mix(in srgb, var(--bdlp-node-color) 38%, var(--bdlp-border-soft));
-	background: color-mix(in srgb, var(--bdlp-card-bg) 90%, #ffffff);
+	background: color-mix(in srgb, var(--bdlp-card-bg) 92%, var(--bdlp-surface-2));
 	box-shadow: 0 16px 32px color-mix(in srgb, var(--bdlp-node-color) 12%, transparent);
 }
 
@@ -7292,7 +7292,7 @@ body.bdlp-calendar-image-viewer-open {
 .bdlp-n8n-publisher-card,
 .bdlp-n8n-next-grid div {
 	border: 1px solid var(--bdlp-border-soft);
-	background: color-mix(in srgb, var(--bdlp-card-bg) 92%, #ffffff);
+	background: color-mix(in srgb, var(--bdlp-card-bg) 94%, var(--bdlp-surface-2));
 }
 
 .bdlp-n8n-status-card {
@@ -7631,7 +7631,7 @@ body.bdlp-calendar-image-viewer-open {
 	min-height: 230px;
 	padding: 18px;
 	border: 1px solid var(--bdlp-border-soft);
-	background: color-mix(in srgb, var(--bdlp-card-bg) 92%, #ffffff);
+	background: color-mix(in srgb, var(--bdlp-card-bg) 94%, var(--bdlp-surface-2));
 }
 
 .bdlp-system-agent-card h3 {

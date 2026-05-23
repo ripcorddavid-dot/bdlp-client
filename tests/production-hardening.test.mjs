@@ -120,6 +120,19 @@ test("global buttons use primary fills and secondary bordered defaults", () => {
 	assert.match(authCss, /\.bdlp-login-card button[\s\S]*background:\s*var\(--bdlp-brand-primary/);
 });
 
+test("light theme uses softened surfaces instead of flash-white app chrome", () => {
+	const tokens = read("src/styles/ui-tokens.css");
+	const shellCss = read("src/styles/app-shell.css");
+	const authCss = read("src/styles/auth-screen.css");
+
+	assert.match(tokens, /--bdlp-bg:\s*#e2e9e5/);
+	assert.match(tokens, /--bdlp-surface:\s*rgba\(230,\s*236,\s*232,\s*0\.96\)/);
+	assert.match(tokens, /--bdlp-card-bg:\s*rgba\(226,\s*233,\s*229,\s*0\.94\)/);
+	assert.match(shellCss, /linear-gradient\(180deg,\s*#dfe7e3 0%,\s*#d2ddd7 100%\)/);
+	assert.match(authCss, /\.bdlp-login-card\s*{[\s\S]*background:\s*#e8eeeb/);
+	assert.doesNotMatch(authCss, /\.bdlp-login-card\s*{[\s\S]*background:\s*#ffffff/);
+});
+
 test("app polish layer provides motion, toasts, status, and form feedback", () => {
 	const tokens = read("src/styles/ui-tokens.css");
 	const appCss = read("src/styles/app-pages.css");

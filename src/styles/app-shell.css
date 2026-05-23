@@ -4,9 +4,9 @@ body {
 	padding: 0;
 	height: 100%;
 	background:
-		radial-gradient(circle at top left, rgba(90, 160, 142, 0.18) 0%, transparent 32%),
-		radial-gradient(circle at bottom right, rgba(15, 59, 73, 0.1) 0%, transparent 30%),
-		linear-gradient(180deg, #f5f8f7 0%, #e9efec 100%);
+		radial-gradient(circle at top left, rgba(90, 160, 142, 0.1) 0%, transparent 32%),
+		radial-gradient(circle at bottom right, rgba(15, 59, 73, 0.08) 0%, transparent 30%),
+		linear-gradient(180deg, #dfe7e3 0%, #d2ddd7 100%);
 }
 
 html[data-bdlp-theme="dark"],
@@ -43,7 +43,7 @@ body.admin-bar .bdlp-agent-admin-wrap {
 	border-radius: var(--bdlp-radius-xl);
 	overflow: hidden;
 	border: 1px solid var(--bdlp-border);
-	box-shadow: 0 28px 60px rgba(17, 35, 38, 0.1);
+	box-shadow: 0 28px 60px rgba(17, 35, 38, 0.13);
 	backdrop-filter: var(--bdlp-glass);
 }
 
@@ -418,8 +418,8 @@ body.admin-bar .bdlp-agent-admin-wrap {
 	padding: 22px 28px 28px;
 	overflow-y: auto;
 	background:
-		radial-gradient(circle at top right, rgba(23, 154, 85, 0.12) 0%, transparent 26%),
-		radial-gradient(circle at bottom left, rgba(15, 59, 73, 0.08) 0%, transparent 28%),
+		radial-gradient(circle at top right, rgba(23, 154, 85, 0.07) 0%, transparent 26%),
+		radial-gradient(circle at bottom left, rgba(15, 59, 73, 0.06) 0%, transparent 28%),
 		var(--bdlp-bg);
 }
 
