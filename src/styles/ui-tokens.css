@@ -36,6 +36,20 @@
 	--bdlp-button-secondary-border-width: 2px;
 	--bdlp-panel-edge: rgba(27, 63, 76, 0.1);
 	--bdlp-glass: blur(20px);
+	--bdlp-motion-fast: 120ms;
+	--bdlp-motion-medium: 180ms;
+	--bdlp-motion-slow: 280ms;
+	--bdlp-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+	--bdlp-ease-out: cubic-bezier(0, 0, 0.2, 1);
+	--bdlp-ease-emphasis: cubic-bezier(0.2, 0, 0, 1.2);
+	--bdlp-focus-ring: 0 0 0 3px color-mix(in srgb, var(--bdlp-focus) 26%, transparent);
+	--bdlp-status-ready: #16803c;
+	--bdlp-status-needs: #b45309;
+	--bdlp-status-review: #0a66c2;
+	--bdlp-status-approved: #179a55;
+	--bdlp-status-failed: #b42318;
+	--bdlp-status-queued: #7c3aed;
+	--bdlp-status-published: #0f766e;
 	--bdlp-radius-xs: 2px;
 	--bdlp-radius-sm: 4px;
 	--bdlp-radius-md: 6px;
@@ -79,5 +93,11 @@ html[data-bdlp-theme="dark"] .bdlp-agent-app {
 	--bdlp-accent-soft: rgba(35, 132, 87, 0.18);
 	--bdlp-stage-bg: rgba(21, 35, 40, 0.9);
 	--bdlp-panel-edge: rgba(120, 177, 163, 0.14);
+	--bdlp-focus-ring: 0 0 0 3px color-mix(in srgb, var(--bdlp-focus) 32%, transparent);
+	--bdlp-status-needs: #f59e0b;
+	--bdlp-status-review: #60a5fa;
+	--bdlp-status-failed: #f87171;
+	--bdlp-status-queued: #a78bfa;
+	--bdlp-status-published: #5eead4;
 	color-scheme: dark;
 }

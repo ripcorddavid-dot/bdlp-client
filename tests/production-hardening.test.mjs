@@ -120,6 +120,36 @@ test("global buttons use primary fills and secondary bordered defaults", () => {
 	assert.match(authCss, /\.bdlp-login-card button[\s\S]*background:\s*var\(--bdlp-brand-primary/);
 });
 
+test("app polish layer provides motion, toasts, status, and form feedback", () => {
+	const tokens = read("src/styles/ui-tokens.css");
+	const appCss = read("src/styles/app-pages.css");
+	const appShell = read("src/layouts/AppShell.astro");
+	const interactions = read("public/assets/bdlp-interactions.js");
+
+	for (const expected of [
+		"--bdlp-motion-fast",
+		"--bdlp-motion-medium",
+		"--bdlp-ease-standard",
+		"--bdlp-focus-ring",
+		"--bdlp-status-ready",
+		"--bdlp-status-failed",
+	]) {
+		assert.match(tokens, new RegExp(expected));
+	}
+	assert.match(appCss, /prefers-reduced-motion:\s*reduce/);
+	assert.match(appCss, /\.bdlp-tab-panel\.is-entering/);
+	assert.match(appCss, /\.bdlp-toast-region/);
+	assert.match(appCss, /\.bdlp-form-dirty-indicator/);
+	assert.match(appCss, /\.bdlp-chip\[class\*="is-status-"\]/);
+	assert.match(appCss, /@keyframes bdlp-skeleton-shimmer/);
+	assert.match(appShell, /\/assets\/bdlp-interactions\.js/);
+	assert.match(interactions, /window\.bdlpToast\s*=\s*showToast/);
+	assert.match(interactions, /new MutationObserver/);
+	assert.match(interactions, /is-entering/);
+	assert.match(interactions, /is-status-/);
+	assert.match(interactions, /Unsaved changes/);
+});
+
 test("email publisher connections store SMTP and IMAP configuration for n8n", () => {
 	const automationDb = read("src/server/automation-db.ts");
 	const connectionPage = read("src/components/ConnectionChannelPage.astro");
