@@ -20,7 +20,8 @@ const automation = getAutomationSummary();
 const scheduleTimezone = getScheduleTimezone();
 const newsletterRecipientSummary = getNewsletterSubscriberSummary();
 const websiteConnections = getWebsiteConnections(10);
-const publishingWebsite = websiteConnections.find((item) => item.platform === "wordpress" && ["ready", "verified"].includes(item.status) && item.can_publish_posts);
+const wordpressPublishingConnections = websiteConnections.filter((item) => item.platform === "wordpress" && ["ready", "verified"].includes(item.status) && item.can_publish_posts);
+const publishingWebsite = wordpressPublishingConnections[0];
 const channelKeys: ContentChannel[] = ["x", "linkedin", "threads", "newsletter", "blog"];
 const publishStatuses: ContentStatus[] = ["approved", "sending", "published", "failed"];
 
@@ -97,15 +98,22 @@ function emptyMessage(): string {
 	<section class="bdlp-workspace-panel">
 		<div class="bdlp-section-heading">
 			<h3>Publishing Connection Status</h3>
-			<p>WordPress publishing needs a verified or ready website connection with post publishing enabled.</p>
+			<p>WordPress publishing needs a verified or ready website connection with post publishing enabled. Choose the target site on each blog before publishing.</p>
 		</div>
 		<div class="bdlp-connections-grid">
 			<article class={`bdlp-connection-card is-${publishingWebsite ? publishingWebsite.status : "failed"}`}>
 				<div class="bdlp-channel-card-top">
-					<h3>{publishingWebsite ? publishingWebsite.site_label : "WordPress"}</h3>
+					<h3>{publishingWebsite ? `${wordpressPublishingConnections.length} WordPress target${wordpressPublishingConnections.length === 1 ? "" : "s"}` : "WordPress"}</h3>
 					<span class="bdlp-chip">{publishingWebsite ? contentStatusLabels.approved : "Needs attention"}</span>
 				</div>
-				<p class="bdlp-empty-copy">{publishingWebsite ? publishingWebsite.site_url : "No ready WordPress post connection found."}</p>
+				<p class="bdlp-empty-copy">{publishingWebsite ? `Default: ${publishingWebsite.site_label} - ${publishingWebsite.site_url}` : "No ready WordPress post connection found."}</p>
+				{wordpressPublishingConnections.length > 1 && (
+					<div class="bdlp-approved-target-list">
+						{wordpressPublishingConnections.map((connection) => (
+							<p class="bdlp-empty-copy"><strong>{connection.site_label}</strong> {connection.site_url}</p>
+						))}
+					</div>
+				)}
 				{publishingWebsite?.last_verified_message && <p class="bdlp-empty-copy">{publishingWebsite.last_verified_message}</p>}
 				<a class="button" href="/connections/website/">Open Website Connection</a>
 			</article>
@@ -276,9 +284,23 @@ function emptyMessage(): string {
 								<button type="submit" class="button">Save Schedule</button>
 								<button type="button" class="button" data-approved-generate-image={item.id}>{item.image_url ? "Regenerate Image" : "Generate Image"}</button>
 								{item.channel === "blog" && (
-									<button type="button" class="button button-primary" data-approved-publish-wordpress={item.id} data-approved-republish={item.published_url ? "1" : "0"}>
-										{item.published_url ? "Republish WordPress" : "Publish WordPress"}
-									</button>
+									<>
+										<label class="bdlp-lead-console-field bdlp-approved-publish-target">
+											<span>Publish To</span>
+											<select data-approved-wordpress-connection disabled={wordpressPublishingConnections.length === 0}>
+												{wordpressPublishingConnections.length === 0 ? (
+													<option value="">No verified WordPress site</option>
+												) : (
+													wordpressPublishingConnections.map((connection, index) => (
+														<option value={connection.id} selected={index === 0}>{connection.site_label} - {connection.site_url}</option>
+													))
+												)}
+											</select>
+										</label>
+										<button type="button" class="button button-primary" data-approved-publish-wordpress={item.id} data-approved-republish={item.published_url ? "1" : "0"} disabled={wordpressPublishingConnections.length === 0}>
+											{item.published_url ? "Republish WordPress" : "Publish WordPress"}
+										</button>
+									</>
 								)}
 								{item.channel === "newsletter" && (
 									<button type="button" class="button button-primary" data-approved-send-newsletter={item.id} data-recipient-count={newsletterRecipientSummary.sendable}>
@@ -400,6 +422,13 @@ function emptyMessage(): string {
 				if (!id) return;
 				const isRepublish = button.getAttribute("data-approved-republish") === "1";
 				if (isRepublish && !window.confirm("Republish this blog to WordPress as a new post?")) return;
+				const form = button.closest("[data-approved-schedule-form]");
+				const connectionSelect = form?.querySelector("[data-approved-wordpress-connection]");
+				const connectionId = connectionSelect instanceof HTMLSelectElement ? connectionSelect.value : "";
+				if (!connectionId) {
+					setMessage("Choose a verified WordPress site before publishing this blog.");
+					return;
+				}
 				const originalText = button.textContent || "Publish WordPress";
 				if (button instanceof HTMLButtonElement) {
 					button.disabled = true;
@@ -410,7 +439,7 @@ function emptyMessage(): string {
 					const response = await fetch(`/api/wordpress/blogs/${encodeURIComponent(id)}/publish`, {
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ status: "publish", force: isRepublish }),
+						body: JSON.stringify({ status: "publish", force: isRepublish, connection_id: connectionId }),
 					});
 					const payload = await readJson(response);
 					if (!response.ok || !payload.ok) throw new Error(payload.message || payload.result?.message || "Could not publish blog to WordPress.");

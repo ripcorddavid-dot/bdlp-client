@@ -209,6 +209,18 @@ test("newsletter sending has subscriber suppression, test-send, and n8n SMTP rou
 	assert.match(sendNode.parameters.url, /send-newsletter/);
 });
 
+test("approved blog publishing can target a selected WordPress website connection", () => {
+	const approvedPage = read("src/pages/approved-content-calendar.astro");
+	const publishRoute = read("src/pages/api/wordpress/blogs/[id]/publish.ts");
+	const publisher = read("src/server/wordpress-publisher.ts");
+
+	assert.match(approvedPage, /wordpressPublishingConnections/);
+	assert.match(approvedPage, /data-approved-wordpress-connection/);
+	assert.match(approvedPage, /connection_id:\s*connectionId/);
+	assert.match(publishRoute, /connection_id:\s*payload\.connection_id/);
+	assert.match(publisher, /getPublishConnection\(input\.connection_id\)/);
+});
+
 test("local n8n runtime receives token and Astro URL from environment", () => {
 	const compose = read("n8n-local/docker-compose.yml");
 	const start = read("tools/n8n-start.cmd");

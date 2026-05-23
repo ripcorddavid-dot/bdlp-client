@@ -3153,6 +3153,22 @@ body.bdlp-calendar-image-viewer-open {
 	justify-content: flex-end;
 }
 
+.bdlp-approved-target-list {
+	display: grid;
+	gap: 4px;
+	margin-top: 8px;
+}
+
+.bdlp-approved-publish-target {
+	min-width: min(260px, 100%);
+	margin: 0;
+}
+
+.bdlp-approved-publish-target select {
+	width: 100%;
+	min-height: 38px;
+}
+
 .bdlp-wordpress-publish-chip {
 	display: inline-flex;
 	width: fit-content;
