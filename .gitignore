@@ -1,7 +1,7 @@
 # build output
 dist/
 public/uploads/
-data/
+/data/
 ai-video-worker/
 .wordpress-sandbox/
 .codex*/

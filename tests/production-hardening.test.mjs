@@ -234,6 +234,41 @@ test("approved blog publishing can target a selected WordPress website connectio
 	assert.match(publisher, /getPublishConnection\(input\.connection_id\)/);
 });
 
+test("system maps page explains current app architecture beyond n8n", () => {
+	const nav = read("src/data/bdlp.ts");
+	const page = read("src/pages/system-maps.astro");
+	const css = read("src/styles/app-pages.css");
+
+	assert.match(nav, /key: "system-maps"/);
+	for (const expected of [
+		"System Overview Mind Map",
+		"AI Context Map",
+		"Content Production Flow",
+		"Publishing Handoff Map",
+		"WordPress Target Selection Map",
+		"Data State Map",
+		"Media Image Map",
+		"Security Operations Map",
+	]) {
+		assert.match(page, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+	}
+	for (const expected of [
+		"getAiContextReadiness",
+		"getAutomationSummary",
+		"getWebsiteConnections",
+		"getServerEnvAny",
+		"countAdministrators",
+	]) {
+		assert.match(page, new RegExp(expected));
+	}
+	assert.doesNotMatch(page, /await getSocialImageGenerationReadiness/);
+	assert.match(page, /data-tab-default="overview"/);
+	assert.match(css, /\.bdlp-system-mindmap-board/);
+	assert.match(css, /\.bdlp-system-flow-line/);
+	assert.match(css, /\.bdlp-system-wordpress-grid/);
+	assert.match(css, /\.bdlp-system-data-map/);
+});
+
 test("local n8n runtime receives token and Astro URL from environment", () => {
 	const compose = read("n8n-local/docker-compose.yml");
 	const start = read("tools/n8n-start.cmd");

@@ -1,0 +1,840 @@
+---
+import TabButton from "../components/TabButton.astro";
+import AppShell from "../layouts/AppShell.astro";
+import { contextQualityReport, profileCompletion } from "../data/bdlp";
+import { publisherConnectionChannels, publisherConnectionStatusLabels } from "../data/publisher-connections";
+import { getAutomationSummary, getDueAutomationContent, getPublisherConnections } from "../server/automation-db";
+import { countAdministrators, countUsers } from "../server/auth-db";
+import { getBusinessProfile } from "../server/business-profile-db";
+import {
+	contentChannelProfiles,
+	contentStatusLabels,
+	prepareCalendarContext,
+	type ContentChannel,
+	type ContentStatus,
+} from "../server/content-calendar-db";
+import { getAiContextReadiness } from "../server/context-readiness";
+import { getKimiArtifacts, getKimiJobs, getKimiSettings } from "../server/kimi-db";
+import { getMediaAssets } from "../server/media-db";
+import { getNewsletterSubscriberSummary } from "../server/newsletter-subscriber-db";
+import { getPersonas } from "../server/persona-db";
+import { getLatestResearchJob } from "../server/research-db";
+import { getServerEnvAny } from "../server/env";
+import { getWebsiteConnections } from "../server/website-connection-db";
+
+type MapState = "ready" | "review" | "needs" | "queued" | "published" | "optional" | "failed";
+type MapNode = {
+	mark: string;
+	label: string;
+	detail: string;
+	status: MapState;
+	color: string;
+	href?: string;
+	points: string[];
+};
+
+const profile = getBusinessProfile();
+const quality = contextQualityReport(profile);
+const readiness = getAiContextReadiness();
+const profileScore = profileCompletion(profile);
+const latestResearch = getLatestResearchJob();
+const personas = getPersonas();
+const calendar = prepareCalendarContext();
+const automation = getAutomationSummary();
+const dueItems = getDueAutomationContent(8, Astro.url.origin);
+const publisherConnections = getPublisherConnections();
+const websiteConnections = getWebsiteConnections();
+const kimiSettings = getKimiSettings();
+const kimiJobs = getKimiJobs(20);
+const kimiArtifacts = getKimiArtifacts(20);
+const subscriberSummary = getNewsletterSubscriberSummary();
+const mediaAssets = getMediaAssets(120);
+const userCount = countUsers();
+const adminCount = countAdministrators();
+const imageProvider = getServerEnvAny(["BDLP_IMAGE_PROVIDER"], "comfyui-auto");
+const imageGenerationEnabled = getServerEnvAny(["BDLP_GENERATE_SOCIAL_IMAGES"], "true").toLowerCase() !== "false";
+const wordpressConnections = websiteConnections.filter((connection) => connection.platform === "wordpress");
+const verifiedWordPressConnections = wordpressConnections.filter((connection) =>
+	["verified", "ready"].includes(connection.status) && Boolean(connection.can_publish_posts)
+);
+const readyPublisherConnections = publisherConnections.filter((connection) => ["ready", "n8n_ready"].includes(connection.status));
+const readyEmailConnections = readyPublisherConnections.filter((connection) => connection.channel === "email");
+const socialConnections = publisherConnections.filter((connection) => ["linkedin", "x", "threads"].includes(connection.channel));
+const readySocialConnections = socialConnections.filter((connection) => ["ready", "n8n_ready"].includes(connection.status));
+const itemsWithImages = calendar.items.filter((item) => Boolean(item.image_url || item.image_media_asset_id)).length;
+const itemsWithImagePrompts = calendar.items.filter((item) => Boolean(item.image_prompt)).length;
+const imageStatusCounts = calendar.items.reduce<Record<string, number>>((counts, item) => {
+	const status = item.image_generation_status || "none";
+	counts[status] = (counts[status] || 0) + 1;
+	return counts;
+}, {});
+const imageActiveCount = (imageStatusCounts.queued || 0) + (imageStatusCounts.running || 0);
+const imageProblemCount = (imageStatusCounts.blocked || 0) + (imageStatusCounts.failed || 0);
+const imageReadinessState: MapState = imageGenerationEnabled
+	? imageProblemCount > 0
+		? "review"
+		: imageActiveCount > 0 || itemsWithImages > 0
+			? "ready"
+			: "optional"
+	: "optional";
+const imageReadinessMessage = imageGenerationEnabled
+	? imageProblemCount > 0
+		? `${imageProblemCount} image item(s) need attention. Live ComfyUI health checks stay on the dedicated image actions so this map loads fast.`
+		: imageActiveCount > 0
+			? `${imageActiveCount} image item(s) are queued or running.`
+			: "Image generation is enabled; no live service probe is run on this map page."
+	: "Image generation is disabled with BDLP_GENERATE_SOCIAL_IMAGES.";
+const latestKimiJob = kimiJobs[0];
+
+function plural(value: number, singular: string, pluralLabel = `${singular}s`): string {
+	return `${value} ${value === 1 ? singular : pluralLabel}`;
+}
+
+function connectionState(status: string, ready = false): MapState {
+	if (ready || status === "ready" || status === "verified" || status === "n8n_ready" || status === "complete") return "ready";
+	if (status === "failed") return "failed";
+	if (status === "running" || status === "sending" || status === "queued") return "queued";
+	if (status === "review" || status === "partial") return "review";
+	return "needs";
+}
+
+function readinessState(score: number, ready: boolean): MapState {
+	if (ready) return "ready";
+	if (score >= 50) return "review";
+	return "needs";
+}
+
+function firstTruthy(values: string[]): string {
+	return values.find(Boolean) || "Not set";
+}
+
+const overviewNodes: MapNode[] = [
+	{
+		mark: "CTX",
+		label: "Context Engine",
+		detail: `${readiness.score}% AI context readiness`,
+		status: readinessState(readiness.score, readiness.ready),
+		color: "#0a66c2",
+		href: "/business-overview/",
+		points: [
+			`${quality.score}% business quality`,
+			`${profileScore}% profile completion`,
+			`${plural(personas.length, "persona")} saved`,
+		],
+	},
+	{
+		mark: "AI",
+		label: "Kimi Workspace",
+		detail: kimiSettings.configured ? `${kimiSettings.model} configured` : "Local fallback until Kimi key is available",
+		status: kimiSettings.configured ? "ready" : "optional",
+		color: "#7c3aed",
+		href: "/kimi-workspace/",
+		points: [
+			`${plural(kimiJobs.length, "recent job")}`,
+			`${plural(kimiArtifacts.length, "recent artifact")}`,
+			latestKimiJob ? `Latest job: ${latestKimiJob.status}` : "No Kimi jobs yet",
+		],
+	},
+	{
+		mark: "CAL",
+		label: "Review And Approved Calendars",
+		detail: `${calendar.counts.total} content item${calendar.counts.total === 1 ? "" : "s"} across all channels`,
+		status: calendar.counts.approved > 0 ? "ready" : calendar.counts.review > 0 ? "review" : "needs",
+		color: "#16803c",
+		href: "/content-calendar/",
+		points: [
+			`${calendar.counts.review} in review`,
+			`${calendar.counts.approved} approved`,
+			`${calendar.counts.published} published`,
+		],
+	},
+	{
+		mark: "PUB",
+		label: "Publishing Connections",
+		detail: `${verifiedWordPressConnections.length} WordPress target${verifiedWordPressConnections.length === 1 ? "" : "s"} ready`,
+		status: verifiedWordPressConnections.length > 0 || readyPublisherConnections.length > 0 ? "ready" : "needs",
+		color: "#0f766e",
+		href: "/connections/",
+		points: [
+			`${plural(wordpressConnections.length, "WordPress connection")}`,
+			`${plural(readyEmailConnections.length, "email sender")}`,
+			`${readySocialConnections.length}/${Math.max(1, socialConnections.length)} social connection(s) ready`,
+		],
+	},
+	{
+		mark: "N8N",
+		label: "Automation Handoff",
+		detail: automation.token_ready ? "Astro token and callback routes are active" : "Automation token still needs setup",
+		status: automation.token_ready ? "ready" : "needs",
+		color: "#b45309",
+		href: "/n8n-connections/",
+		points: [
+			`${automation.due_now} due now`,
+			`${automation.recent_runs.length} recent run(s)`,
+			`${automation.recent_events.length} recent publish event(s)`,
+		],
+	},
+	{
+		mark: "IMG",
+		label: "Media And Image Assets",
+		detail: `${mediaAssets.length} saved media asset${mediaAssets.length === 1 ? "" : "s"}`,
+		status: imageReadinessState,
+		color: "#c2410c",
+		href: "/settings/?bdlp_tab=media",
+		points: [
+			`${itemsWithImages} calendar item(s) have images`,
+			`${itemsWithImagePrompts} item(s) have image prompts`,
+			imageReadinessMessage,
+		],
+	},
+	{
+		mark: "DB",
+		label: "SQLite State",
+		detail: "The app stores content, credentials metadata, events, users, and media indexes locally.",
+		status: "ready",
+		color: "#334155",
+		points: [
+			"data/bdlp.sqlite is the shared state store",
+			"Secret values are encrypted or kept server-side",
+			"Automation history is stored for review",
+		],
+	},
+	{
+		mark: "SEC",
+		label: "Auth And Operations",
+		detail: `${userCount} user${userCount === 1 ? "" : "s"}, ${adminCount} administrator${adminCount === 1 ? "" : "s"}`,
+		status: adminCount >= 2 ? "ready" : userCount > 0 ? "review" : "needs",
+		color: "#be123c",
+		href: "/settings/",
+		points: [
+			"HTTP-only session cookie",
+			"Same-origin write guard",
+			adminCount >= 2 ? "Backup admin exists" : "Add a second admin to reduce lockout risk",
+		],
+	},
+];
+
+const contextNodes: MapNode[] = readiness.steps.map((step) => ({
+	mark: step.key.slice(0, 3).toUpperCase(),
+	label: step.label,
+	detail: step.detail,
+	status: step.status === "complete" ? "ready" : step.status === "partial" ? "review" : "needs",
+	color:
+		step.key === "business"
+			? "#0a66c2"
+			: step.key === "research"
+				? "#7c3aed"
+				: step.key === "news"
+					? "#b45309"
+					: step.key === "personas"
+						? "#16803c"
+						: "#0f766e",
+	href: step.href,
+	points: [`Score: ${step.score}%`, step.action],
+}));
+
+const productionFlow = [
+	{
+		label: "Context Profile",
+		status: readiness.ready ? "ready" : "review",
+		detail: "Business context, research, news, personas, website context, and SEO map supply the evidence.",
+		meta: `${readiness.score}% ready`,
+		href: "/business-overview/",
+	},
+	{
+		label: "AI Writer",
+		status: kimiSettings.configured ? "ready" : "optional",
+		detail: "Kimi Workspace turns context into blogs, newsletters, and social content packages.",
+		meta: kimiSettings.configured ? kimiSettings.model : "fallback mode",
+		href: "/kimi-workspace/",
+	},
+	{
+		label: "Draft Tables",
+		status: calendar.counts.total > 0 ? "ready" : "needs",
+		detail: "Newsletter drafts, blog drafts, and social items are normalized into one calendar view.",
+		meta: `${calendar.counts.total} total`,
+		href: "/content-calendar/",
+	},
+	{
+		label: "Review Gate",
+		status: calendar.counts.review > 0 ? "review" : "optional",
+		detail: "Editors review copy, schedule dates, images, SEO fields, quality warnings, and channel fit.",
+		meta: `${calendar.counts.review} in review`,
+		href: "/content-calendar/",
+	},
+	{
+		label: "Approval Queue",
+		status: calendar.counts.approved > 0 ? "ready" : "needs",
+		detail: "Approved items move to the publishing surface and become available to automation when due.",
+		meta: `${calendar.counts.approved} approved`,
+		href: "/approved-content-calendar/",
+	},
+	{
+		label: "Publish And Callback",
+		status: automation.published > 0 ? "published" : automation.due_now > 0 ? "queued" : "review",
+		detail: "WordPress, SMTP, n8n, or manual publishers save results back into the system.",
+		meta: `${automation.published} published`,
+		href: "/n8n-connections/",
+	},
+];
+
+const publishingFlow = [
+	{
+		label: "Approved Calendar Item",
+		status: automation.approved > 0 ? "ready" : "needs",
+		meta: `${automation.approved} approved`,
+		detail: "Only approved content is eligible for a live send or website publish.",
+	},
+	{
+		label: "Selected Destination",
+		status: verifiedWordPressConnections.length > 0 || readyPublisherConnections.length > 0 ? "ready" : "needs",
+		meta: `${verifiedWordPressConnections.length + readyPublisherConnections.length} ready`,
+		detail: "Blog posts can choose a WordPress connection; newsletters and social posts use channel connections.",
+	},
+	{
+		label: "Astro API Layer",
+		status: automation.token_ready ? "ready" : "needs",
+		meta: "/api/n8n/* and /api/wordpress/*",
+		detail: "Session users and n8n token callers can claim, publish, or mark failures.",
+	},
+	{
+		label: "External Publisher",
+		status: verifiedWordPressConnections.length > 0 || readyEmailConnections.length > 0 ? "ready" : "needs",
+		meta: "WordPress, SMTP, n8n credential, browser session",
+		detail: "Current direct publish work is strongest for WordPress and SMTP; social remains n8n/browser-session oriented.",
+	},
+	{
+		label: "Result Event",
+		status: automation.recent_events.length > 0 ? "published" : "review",
+		meta: `${automation.recent_events.length} recent event(s)`,
+		detail: "Published, failed, and claimed states are stored in publish_events and automation_runs.",
+	},
+];
+
+const wordpressFlow = [
+	{
+		label: "Approved Blog",
+		status: calendar.channel_counts.blog > 0 ? "ready" : "needs",
+		meta: `${calendar.channel_counts.blog} blog item(s)`,
+		detail: "A blog draft carries title, body, SEO metadata, image fields, and publish readiness details.",
+	},
+	{
+		label: "Target Selector",
+		status: wordpressConnections.length > 1 ? "ready" : wordpressConnections.length === 1 ? "review" : "needs",
+		meta: `${wordpressConnections.length} saved target(s)`,
+		detail: "The Approved Calendar can send a blog to the chosen WordPress site connection.",
+	},
+	{
+		label: "WordPress Publisher",
+		status: verifiedWordPressConnections.length > 0 ? "ready" : "needs",
+		meta: `${verifiedWordPressConnections.length} publish-ready`,
+		detail: "The publisher resolves the selected connection and calls that site's REST API.",
+	},
+	{
+		label: "Future Adapters",
+		status: "optional",
+		meta: "manual, n8n, custom API",
+		detail: "The connection table already has platform/auth fields; WordPress is easiest to harden first.",
+	},
+];
+
+const dataGroups = [
+	{
+		mark: "AUTH",
+		label: "Identity",
+		status: userCount > 0 ? "ready" : "needs",
+		detail: `${userCount} users, ${adminCount} admins`,
+		tables: ["users", "sessions"],
+	},
+	{
+		mark: "CTX",
+		label: "Business Context",
+		status: readiness.ready ? "ready" : "review",
+		detail: `${quality.score}% quality, ${personas.length} persona(s)`,
+		tables: ["business_profile", "research_jobs", "personas", "website_context"],
+	},
+	{
+		mark: "AI",
+		label: "Kimi Production",
+		status: kimiJobs.length > 0 ? "ready" : "optional",
+		detail: `${kimiJobs.length} recent job(s), ${kimiArtifacts.length} artifact(s)`,
+		tables: ["kimi_jobs", "kimi_artifacts"],
+	},
+	{
+		mark: "COPY",
+		label: "Content Packages",
+		status: calendar.counts.total > 0 ? "ready" : "needs",
+		detail: `${calendar.counts.total} calendar item(s)`,
+		tables: ["newsletter_drafts", "blog_drafts", "content_items"],
+	},
+	{
+		mark: "MEDIA",
+		label: "Media Index",
+		status: mediaAssets.length > 0 ? "ready" : "optional",
+		detail: `${mediaAssets.length} saved asset(s)`,
+		tables: ["media_assets", "social_image_jobs"],
+	},
+	{
+		mark: "PUB",
+		label: "Connections",
+		status: websiteConnections.length + publisherConnections.length > 0 ? "review" : "needs",
+		detail: `${websiteConnections.length + publisherConnections.length} saved connection(s)`,
+		tables: ["website_connections", "publisher_connections"],
+	},
+	{
+		mark: "AUTO",
+		label: "Automation History",
+		status: automation.token_ready ? "ready" : "needs",
+		detail: `${automation.recent_runs.length} run(s), ${automation.recent_events.length} event(s)`,
+		tables: ["automation_settings", "automation_runs", "publish_events"],
+	},
+	{
+		mark: "MAIL",
+		label: "Newsletter Sending",
+		status: subscriberSummary.sendable > 0 && readyEmailConnections.length > 0 ? "ready" : "needs",
+		detail: `${subscriberSummary.sendable} sendable, ${subscriberSummary.suppressed} suppressed`,
+		tables: ["newsletter_subscribers", "newsletter_send_events"],
+	},
+];
+
+const channelRows = (Object.entries(contentChannelProfiles) as Array<[ContentChannel, typeof contentChannelProfiles[ContentChannel]]>).map(([channel, channelProfile]) => ({
+	channel,
+	...channelProfile,
+	count: calendar.channel_counts[channel],
+	status: calendar.channel_counts[channel] > 0 ? "ready" : "optional",
+}));
+
+const statusRows = (Object.entries(contentStatusLabels) as Array<[ContentStatus, string]>).map(([status, label]) => ({
+	status,
+	label,
+	count: calendar.status_counts[status],
+}));
+
+const publisherRows = publisherConnectionChannels.map((channelProfile) => {
+	const matches = publisherConnections.filter((connection) => connection.channel === channelProfile.channel);
+	const ready = matches.filter((connection) => ["ready", "n8n_ready"].includes(connection.status));
+	const latest = matches[0];
+	return {
+		label: channelProfile.label,
+		shortLabel: channelProfile.shortLabel,
+		count: matches.length,
+		status: ready.length > 0 ? "ready" : latest ? connectionState(latest.status) : "needs",
+		detail: latest
+			? `${latest.account_label} is ${publisherConnectionStatusLabels[latest.status]}.`
+			: `No ${channelProfile.label} connection is saved yet.`,
+	};
+});
+
+const mediaFlow = [
+	{
+		label: "Prompt On Content Item",
+		status: itemsWithImagePrompts > 0 ? "ready" : "needs",
+		meta: `${itemsWithImagePrompts} prompt(s)`,
+		detail: "Calendar items can carry an image prompt generated from the content package.",
+	},
+	{
+		label: "Image Readiness Gate",
+		status: imageReadinessState,
+		meta: imageProvider,
+		detail: imageReadinessMessage,
+	},
+	{
+		label: "Media Asset",
+		status: mediaAssets.length > 0 ? "ready" : "optional",
+		meta: `${mediaAssets.length} asset(s)`,
+		detail: "Generated and uploaded assets are stored under public uploads and indexed in SQLite.",
+	},
+	{
+		label: "Attached To Content",
+		status: itemsWithImages > 0 ? "ready" : "needs",
+		meta: `${itemsWithImages} attached`,
+		detail: "Attached images travel with blog, newsletter, and social content records.",
+	},
+	{
+		label: "Publisher Output",
+		status: verifiedWordPressConnections.length > 0 || readyPublisherConnections.length > 0 ? "review" : "needs",
+		meta: "featured, email, social",
+		detail: "Publishers can use the saved image URL or media asset reference when the destination supports it.",
+	},
+];
+
+const opsFlow = [
+	{
+		label: "Browser Session",
+		status: userCount > 0 ? "ready" : "needs",
+		meta: `${userCount} user(s)`,
+		detail: "Users log in through the account screen and receive an HTTP-only session cookie.",
+	},
+	{
+		label: "Same-Origin Guard",
+		status: "ready",
+		meta: "middleware",
+		detail: "Unsafe session-authenticated writes are checked before they reach app APIs.",
+	},
+	{
+		label: "Rate-Limited Auth",
+		status: "ready",
+		meta: "login/setup",
+		detail: "Login and setup routes use request rate limiting.",
+	},
+	{
+		label: "Automation Token",
+		status: automation.token_ready ? "ready" : "needs",
+		meta: "x-bdlp-token",
+		detail: "n8n uses a server-side token rather than a browser session.",
+	},
+	{
+		label: "Admin Recovery",
+		status: adminCount >= 2 ? "ready" : "review",
+		meta: `${adminCount} admin(s)`,
+		detail: adminCount >= 2 ? "A backup administrator exists." : "Add a second admin before serious use.",
+	},
+];
+
+const openEnds = [
+	verifiedWordPressConnections.length === 0 ? "No verified WordPress publish target is currently ready." : "",
+	readyEmailConnections.length === 0 ? "Newsletter production still needs a ready SMTP/IMAP sender before real sends." : "",
+	automation.recent_runs.length === 0 ? "n8n has not recorded a live automation run yet." : "",
+	adminCount < 2 ? "Only one administrator exists, so lockout risk is still present." : "",
+	imageProblemCount > 0 ? "Some image items are blocked or failed and need a retry or provider check." : "",
+].filter(Boolean);
+---
+
+<AppShell
+	active="system-maps"
+	eyebrow="System Architecture"
+	title="System Maps"
+	intro="Live visual maps of how the BDLP Client pieces work together. Video generation is intentionally excluded here."
+>
+	<section class="bdlp-system-maps-hero">
+		<div class="bdlp-system-maps-hero-copy">
+			<p class="bdlp-agent-eyebrow">Current Runtime View</p>
+			<h2>One software system, several connected loops.</h2>
+			<p class="bdlp-agent-intro">
+				These maps show the actual working shape of the app: context feeds the writer, content moves through review, publishing uses saved connections, and SQLite records the state of each handoff.
+			</p>
+			<div class="bdlp-n8n-hero-actions">
+				<a class="bdlp-link-button" href="/content-calendar/">Review Calendar</a>
+				<a class="bdlp-link-button bdlp-link-button--secondary" href="/connections/">Connections</a>
+				<a class="bdlp-link-button bdlp-link-button--secondary" href="/n8n-connections/">n8n Map</a>
+			</div>
+		</div>
+		<div class="bdlp-system-maps-kpis">
+			<div class={`is-${readinessState(readiness.score, readiness.ready)}`}>
+				<span>Context</span>
+				<strong>{readiness.score}%</strong>
+				<small>{readiness.ready ? "Ready" : "Needs input"}</small>
+			</div>
+			<div class={calendar.counts.total > 0 ? "is-ready" : "is-needs"}>
+				<span>Content</span>
+				<strong>{calendar.counts.total}</strong>
+				<small>{calendar.counts.approved} approved</small>
+			</div>
+			<div class={verifiedWordPressConnections.length > 0 ? "is-ready" : "is-needs"}>
+				<span>WordPress</span>
+				<strong>{verifiedWordPressConnections.length}</strong>
+				<small>{wordpressConnections.length} saved</small>
+			</div>
+			<div class={automation.token_ready ? "is-ready" : "is-needs"}>
+				<span>Automation</span>
+				<strong>{automation.due_now}</strong>
+				<small>due now</small>
+			</div>
+			<div class={mediaAssets.length > 0 ? "is-ready" : "is-optional"}>
+				<span>Media</span>
+				<strong>{mediaAssets.length}</strong>
+				<small>{itemsWithImages} attached</small>
+			</div>
+			<div class={adminCount >= 2 ? "is-ready" : "is-review"}>
+				<span>Admins</span>
+				<strong>{adminCount}</strong>
+				<small>{userCount} users</small>
+			</div>
+		</div>
+	</section>
+
+	<div class="bdlp-tab-shell bdlp-system-map-tabs" data-tab-group data-tab-default="overview">
+		<div class="bdlp-tab-shell-header">
+			<div>
+				<h2>Architecture Maps</h2>
+				<p class="bdlp-card-copy">Each view explains one loop inside the software.</p>
+			</div>
+			<div class="bdlp-tab-list" role="tablist" aria-label="System map sections">
+				<TabButton tab="overview" label="Overview" description="All major modules." active />
+				<TabButton tab="context" label="Context" description="Evidence feeding AI." />
+				<TabButton tab="content" label="Content" description="Draft to publish." />
+				<TabButton tab="publishing" label="Publishing" description="Connections and n8n." />
+				<TabButton tab="wordpress" label="WordPress" description="Blog target selection." />
+				<TabButton tab="data" label="Data" description="SQLite state map." />
+				<TabButton tab="media" label="Media" description="Images and assets." />
+				<TabButton tab="ops" label="Ops" description="Auth and safeguards." />
+			</div>
+		</div>
+
+		<section class="bdlp-tab-panel is-active" data-tab-panel="overview" data-map-name="System Overview">
+			<div class="bdlp-system-map-section">
+				<div class="bdlp-section-heading">
+					<h3>System Overview Mind Map</h3>
+					<p>The central Astro app connects context, AI generation, calendar review, publishing, media, SQLite, and security.</p>
+				</div>
+				<div class="bdlp-system-mindmap-board" role="img" aria-label="System Overview Mind Map">
+					<div class="bdlp-system-map-center">
+						<span>ASTRO</span>
+						<strong>BDLP Client</strong>
+						<small>Astro app, SQLite state, server APIs, local services.</small>
+					</div>
+					<div class="bdlp-system-map-spokes">
+						{overviewNodes.map((node) => (
+							<article class={`bdlp-system-map-node is-${node.status}`} style={`--bdlp-map-color:${node.color};`}>
+								<span class="bdlp-system-map-node-mark">{node.mark}</span>
+								<div>
+									<h3>{node.label}</h3>
+									<p>{node.detail}</p>
+									<ul>
+										{node.points.map((point) => <li>{point}</li>)}
+									</ul>
+									{node.href && <a href={node.href}>Open area</a>}
+								</div>
+							</article>
+						))}
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="context" data-map-name="AI Context Map" hidden>
+			<div class="bdlp-system-map-section">
+				<div class="bdlp-section-heading">
+					<h3>AI Context Map</h3>
+					<p>These sources become the AI Context Profile that unlocks reliable generation.</p>
+				</div>
+				<div class="bdlp-system-context-layout">
+					<div class="bdlp-system-context-score is-review">
+						<span>AI Context Profile</span>
+						<strong>{readiness.score}%</strong>
+						<small>{readiness.message}</small>
+					</div>
+					<div class="bdlp-system-map-spokes bdlp-system-map-spokes--compact">
+						{contextNodes.map((node) => (
+							<article class={`bdlp-system-map-node is-${node.status}`} style={`--bdlp-map-color:${node.color};`}>
+								<span class="bdlp-system-map-node-mark">{node.mark}</span>
+								<div>
+									<h3>{node.label}</h3>
+									<p>{node.detail}</p>
+									<ul>{node.points.map((point) => <li>{point}</li>)}</ul>
+									{node.href && <a href={node.href}>Open source</a>}
+								</div>
+							</article>
+						))}
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="content" data-map-name="Content Production Flow" hidden>
+			<div class="bdlp-system-map-section">
+				<div class="bdlp-section-heading">
+					<h3>Content Production Flow</h3>
+					<p>Generated copy moves through human review, approval, and publishing result tracking.</p>
+				</div>
+				<ol class="bdlp-system-flow-line">
+					{productionFlow.map((step, index) => (
+						<li class={`is-${step.status}`}>
+							<span>{String(index + 1).padStart(2, "0")}</span>
+							<strong>{step.label}</strong>
+							<small>{step.meta}</small>
+							<p>{step.detail}</p>
+							<a href={step.href}>Open area</a>
+						</li>
+					))}
+				</ol>
+				<div class="bdlp-system-status-grid">
+					{statusRows.map((row) => (
+						<div class={`is-${connectionState(row.status, row.status === "published")}`}>
+							<span>{row.label}</span>
+							<strong>{row.count}</strong>
+							<small>{row.status}</small>
+						</div>
+					))}
+				</div>
+				<div class="bdlp-system-channel-grid">
+					{channelRows.map((row) => (
+						<article class={`is-${row.status} bdlp-calendar-channel--${row.className}`}>
+							<span>{row.mark}</span>
+							<strong>{row.label}</strong>
+							<small>{row.count} item{row.count === 1 ? "" : "s"}</small>
+						</article>
+					))}
+				</div>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="publishing" data-map-name="Publishing Handoff Map" hidden>
+			<div class="bdlp-system-map-section">
+				<div class="bdlp-section-heading">
+					<h3>Publishing Handoff Map</h3>
+					<p>Approved content exits through Astro APIs, then the result comes back as automation history.</p>
+				</div>
+				<ol class="bdlp-system-flow-line bdlp-system-flow-line--publishing">
+					{publishingFlow.map((step, index) => (
+						<li class={`is-${step.status}`}>
+							<span>{String(index + 1).padStart(2, "0")}</span>
+							<strong>{step.label}</strong>
+							<small>{step.meta}</small>
+							<p>{step.detail}</p>
+						</li>
+					))}
+				</ol>
+				<div class="bdlp-system-publisher-map">
+					{publisherRows.map((row) => (
+						<article class={`is-${row.status}`}>
+							<span>{row.shortLabel}</span>
+							<strong>{row.label}</strong>
+							<p>{row.detail}</p>
+							<small>{row.count} saved connection{row.count === 1 ? "" : "s"}</small>
+						</article>
+					))}
+					<article class={verifiedWordPressConnections.length > 0 ? "is-ready" : "is-needs"}>
+						<span>WP</span>
+						<strong>WordPress</strong>
+						<p>{verifiedWordPressConnections.length > 0 ? `${verifiedWordPressConnections.length} verified publish target(s).` : "No verified WordPress publishing target yet."}</p>
+						<small>{wordpressConnections.length} saved connection{wordpressConnections.length === 1 ? "" : "s"}</small>
+					</article>
+				</div>
+				<div class="bdlp-system-code-map">
+					<code>GET /api/n8n/due-content</code>
+					<code>POST /api/n8n/content/:id/mark-sending</code>
+					<code>POST /api/n8n/content/:id/mark-published</code>
+					<code>POST /api/n8n/content/:id/mark-failed</code>
+					<code>POST /api/wordpress/blogs/:id/publish</code>
+				</div>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="wordpress" data-map-name="WordPress Target Selection Map" hidden>
+			<div class="bdlp-system-map-section">
+				<div class="bdlp-section-heading">
+					<h3>WordPress Target Selection Map</h3>
+					<p>Blogs can be sent to a chosen saved WordPress website connection from the approved calendar.</p>
+				</div>
+				<ol class="bdlp-system-flow-line bdlp-system-flow-line--wordpress">
+					{wordpressFlow.map((step, index) => (
+						<li class={`is-${step.status}`}>
+							<span>{String(index + 1).padStart(2, "0")}</span>
+							<strong>{step.label}</strong>
+							<small>{step.meta}</small>
+							<p>{step.detail}</p>
+						</li>
+					))}
+				</ol>
+				{wordpressConnections.length === 0 ? (
+					<div class="bdlp-empty-state">
+						<p class="bdlp-panel-copy">No WordPress website connections are saved yet.</p>
+					</div>
+				) : (
+					<div class="bdlp-system-wordpress-grid">
+						{wordpressConnections.map((connection) => (
+							<article class={`is-${connectionState(connection.status, ["verified", "ready"].includes(connection.status) && Boolean(connection.can_publish_posts))}`}>
+								<div>
+									<span>{connection.status}</span>
+									<strong>{connection.site_label}</strong>
+								</div>
+								<p>{connection.site_url || connection.api_base_url}</p>
+								<ul>
+									<li>{connection.secret_present ? "Application password stored" : "No application password stored"}</li>
+									<li>{connection.can_publish_posts ? "Can publish posts" : "Post publishing disabled"}</li>
+									<li>{firstTruthy([connection.last_verified_message, "Not verified yet"])}</li>
+								</ul>
+							</article>
+						))}
+					</div>
+				)}
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="data" data-map-name="Data State Map" hidden>
+			<div class="bdlp-system-map-section">
+				<div class="bdlp-section-heading">
+					<h3>Data State Map</h3>
+					<p>SQLite is the local source of truth for app state, content state, connection metadata, and events.</p>
+				</div>
+				<div class="bdlp-system-data-map">
+					<div class="bdlp-system-data-core">
+						<span>SQLite</span>
+						<strong>data/bdlp.sqlite</strong>
+						<small>Local WAL-backed app database.</small>
+					</div>
+					<div class="bdlp-system-data-grid">
+						{dataGroups.map((group) => (
+							<article class={`is-${group.status}`}>
+								<span>{group.mark}</span>
+								<strong>{group.label}</strong>
+								<p>{group.detail}</p>
+								<ul>
+									{group.tables.map((table) => <li><code>{table}</code></li>)}
+								</ul>
+							</article>
+						))}
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="media" data-map-name="Media Image Map" hidden>
+			<div class="bdlp-system-map-section">
+				<div class="bdlp-section-heading">
+					<h3>Media Image Map</h3>
+					<p>Images are separate from video generation. The current map covers prompts, generation readiness, media assets, and content attachment.</p>
+				</div>
+				<ol class="bdlp-system-flow-line bdlp-system-flow-line--media">
+					{mediaFlow.map((step, index) => (
+						<li class={`is-${step.status}`}>
+							<span>{String(index + 1).padStart(2, "0")}</span>
+							<strong>{step.label}</strong>
+							<small>{step.meta}</small>
+							<p>{step.detail}</p>
+						</li>
+					))}
+				</ol>
+				<div class="bdlp-system-status-grid">
+					{["none", "queued", "running", "complete", "blocked", "failed"].map((status) => (
+						<div class={`is-${connectionState(status, status === "complete")}`}>
+							<span>{status}</span>
+							<strong>{imageStatusCounts[status] || 0}</strong>
+							<small>image state</small>
+						</div>
+					))}
+				</div>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="ops" data-map-name="Security Operations Map" hidden>
+			<div class="bdlp-system-map-section">
+				<div class="bdlp-section-heading">
+					<h3>Security Operations Map</h3>
+					<p>Session users, automation callers, guarded writes, and recovery basics sit around the app runtime.</p>
+				</div>
+				<ol class="bdlp-system-flow-line bdlp-system-flow-line--ops">
+					{opsFlow.map((step, index) => (
+						<li class={`is-${step.status}`}>
+							<span>{String(index + 1).padStart(2, "0")}</span>
+							<strong>{step.label}</strong>
+							<small>{step.meta}</small>
+							<p>{step.detail}</p>
+						</li>
+					))}
+				</ol>
+				<div class="bdlp-system-open-ends">
+					<h3>Open Ends Visible In The Maps</h3>
+					{openEnds.length === 0 ? (
+						<p>All currently mapped operational checks are green.</p>
+					) : (
+						<ul>
+							{openEnds.map((item) => <li>{item}</li>)}
+						</ul>
+					)}
+				</div>
+			</div>
+		</section>
+	</div>
+</AppShell>
