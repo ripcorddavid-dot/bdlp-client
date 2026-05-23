@@ -1,0 +1,166 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import {
+	publisherConnectionChannels,
+	publisherConnectionStatusLabels,
+} from "../data/publisher-connections";
+import { getAutomationSummary, getPublisherConnections } from "../server/automation-db";
+import { getWebsiteConnections } from "../server/website-connection-db";
+
+const connections = getPublisherConnections();
+const websiteConnections = getWebsiteConnections();
+const automation = getAutomationSummary();
+const readyWebsiteConnections = websiteConnections.filter((item) => item.status === "ready" || item.status === "verified").length;
+const readyConnections = connections.filter((item) => item.status === "ready").length + readyWebsiteConnections;
+const websiteConnectionStatusLabels = {
+	needs_login: "Needs setup",
+	verified: "Verified",
+	ready: "Ready to post",
+	failed: "Needs attention",
+};
+const channelSummaries = publisherConnectionChannels.map((profile) => {
+	const channelConnections = connections.filter((item) => item.channel === profile.channel);
+	return {
+		...profile,
+		total: channelConnections.length,
+		ready: channelConnections.filter((item) => item.status === "ready").length,
+		needs: channelConnections.filter((item) => item.status !== "ready").length,
+		latest: channelConnections[0]
+			? {
+					account_label: channelConnections[0].account_label,
+					status_label: publisherConnectionStatusLabels[channelConnections[0].status],
+				}
+			: null,
+	};
+});
+const websiteSummary = {
+	label: "Website / WordPress",
+	shortLabel: "Website",
+	url: "/connections/website/",
+	intro: "Connect WordPress REST API access so approved blog posts can be published to a client website.",
+	total: websiteConnections.length,
+	ready: readyWebsiteConnections,
+	needs: websiteConnections.filter((item) => item.status !== "ready" && item.status !== "verified").length,
+	latest: websiteConnections[0]
+		? {
+				account_label: websiteConnections[0].site_label,
+				status_label: websiteConnectionStatusLabels[websiteConnections[0].status],
+			}
+		: null,
+};
+const connectionPages = [...channelSummaries, websiteSummary];
+---
+
+<AppShell
+	active="connections"
+	eyebrow="Publishing Setup"
+	title="Connections"
+	intro="Set up the social, email, and website accounts that n8n will use to publish approved Astro calendar content."
+>
+	<section class="bdlp-workspace-panel bdlp-connections-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">n8n Publishing Connections</p>
+			<h2>Each publishing channel now has its own login setup page.</h2>
+			<p class="bdlp-panel-copy">
+				Astro stores account labels, setup status, and credential/profile references. Social passwords should stay in n8n credentials or a controlled browser session; WordPress uses Application Passwords for REST publishing.
+			</p>
+		</div>
+		<div class="bdlp-connections-health">
+			<div>
+				<span>Approved</span>
+				<strong>{automation.approved}</strong>
+			</div>
+			<div>
+				<span>Due now</span>
+				<strong>{automation.due_now}</strong>
+			</div>
+			<div>
+				<span>Ready</span>
+				<strong>{readyConnections}</strong>
+			</div>
+		</div>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Connection Pages</h3>
+			<p>Open the relevant channel, add the login/account details, then mark it ready after n8n or the browser profile can publish.</p>
+		</div>
+		<div class="bdlp-connections-grid">
+			{connectionPages.map((channel) => (
+				<article class:list={["bdlp-connection-card", channel.ready > 0 ? "is-ready" : channel.total > 0 ? "is-n8n_ready" : ""]}>
+					<div class="bdlp-channel-card-top">
+						<h3>{channel.label}</h3>
+						<span class="bdlp-chip">{channel.ready > 0 ? "Ready" : channel.total > 0 ? "Setup started" : "Not connected"}</span>
+					</div>
+					<p class="bdlp-empty-copy">{channel.intro}</p>
+					<p class="bdlp-empty-copy">{channel.total} saved account{channel.total === 1 ? "" : "s"} / {channel.ready} ready.</p>
+					{channel.latest && (
+						<p class="bdlp-empty-copy">
+							Latest: {channel.latest.account_label} - {channel.latest.status_label}
+						</p>
+					)}
+					<a class="button button-primary" href={channel.url}>Open {channel.shortLabel} Setup</a>
+				</article>
+			))}
+		</div>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Saved Publishing Accounts</h3>
+			<p>Use the channel-specific pages to edit setup details, mark a connection ready, or remove an account.</p>
+		</div>
+		{connections.length === 0 && websiteConnections.length === 0 ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">No publishing connections saved yet.</p>
+			</div>
+		) : (
+			<div class="bdlp-connections-grid">
+				{connections.map((connection) => {
+					const profile = publisherConnectionChannels.find((item) => item.channel === connection.channel);
+					return (
+						<article class={`bdlp-connection-card is-${connection.status}`}>
+							<div class="bdlp-channel-card-top">
+								<h3>{connection.account_label}</h3>
+								<span class="bdlp-chip">{publisherConnectionStatusLabels[connection.status]}</span>
+							</div>
+							<p class="bdlp-empty-copy"><strong>{profile?.label || connection.channel}</strong></p>
+							<p class="bdlp-empty-copy">{connection.login_identifier || "No login identifier saved."}</p>
+							<p class="bdlp-empty-copy">{connection.n8n_credential_name || "No n8n credential/profile name saved yet."}</p>
+							<a class="button" href={profile?.url || "/connections/"}>Manage Setup</a>
+						</article>
+					);
+				})}
+				{websiteConnections.map((connection) => (
+					<article class={`bdlp-connection-card is-${connection.status}`}>
+						<div class="bdlp-channel-card-top">
+							<h3>{connection.site_label}</h3>
+							<span class="bdlp-chip">{websiteConnectionStatusLabels[connection.status]}</span>
+						</div>
+						<p class="bdlp-empty-copy"><strong>Website / WordPress</strong></p>
+						<p class="bdlp-empty-copy">{connection.site_url || "No site URL saved."}</p>
+						<p class="bdlp-empty-copy">{connection.username || connection.credential_name || "No publishing identity saved."}</p>
+						<a class="button" href="/connections/website/">Manage Setup</a>
+					</article>
+				))}
+			</div>
+		)}
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>How Posting Works</h3>
+			<p>Approved Content Calendar items are fetched by n8n, posted through the logged-in account, then n8n calls Astro back with the result.</p>
+		</div>
+		<div class="bdlp-connection-flow">
+			<span>Approved Calendar Item</span>
+			<i></i>
+			<span>n8n Workflow</span>
+			<i></i>
+			<span>Channel / Website Login</span>
+			<i></i>
+			<span>Astro Callback Status</span>
+		</div>
+	</section>
+</AppShell>

@@ -1,0 +1,305 @@
+---
+import "../styles/ui-tokens.css";
+import "../styles/app-shell.css";
+import "../styles/app-pages.css";
+import "../styles/astro-overrides.css";
+import { brandStyle, demoProfile, navItems } from "../data/bdlp";
+import { getCurrentUser, hasUsers } from "../server/auth-db";
+import { getAiContextReadiness } from "../server/context-readiness";
+
+type Props = {
+	active: string;
+	eyebrow: string;
+	title: string;
+	intro: string;
+};
+
+const { active, eyebrow, title, intro } = Astro.props;
+const profile = demoProfile;
+const currentUser = getCurrentUser(Astro.request);
+const brandName = profile.business_name || "BDLP Client Searcher";
+const profileUrl = "/settings/";
+const usersReady = hasUsers();
+const displayName = currentUser?.name || (usersReady ? "Guest" : "Setup");
+const displayRole = currentUser?.role || (usersReady ? "not signed in" : "create account");
+const contextReadiness = getAiContextReadiness();
+const contextPageKeys = new Set(["business-overview", "business-info-scraper", "industry-news", "persona-builder", "website-context", "seo-content-map"]);
+const gatedPageKeys = new Set(["newsletter-builder", "content-calendar", "approved-content-calendar", "kimi-workspace"]);
+const showContextFlow = contextPageKeys.has(active) || (gatedPageKeys.has(active) && !contextReadiness.ready);
+const visibleNavItems = navItems.filter((item) => !item.hidden);
+const navGroups = visibleNavItems.reduce<Array<{ label: string; items: typeof visibleNavItems }>>((groups, item) => {
+	const last = groups[groups.length - 1];
+	if (last?.label === item.group) {
+		last.items.push(item);
+	} else {
+		groups.push({ label: item.group, items: [item] });
+	}
+	return groups;
+}, []);
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{title} | BDLP Astro</title>
+		<script is:inline>
+			try {
+				const params = new URLSearchParams(window.location.search);
+				const requestedTheme = params.get("theme") || params.get("bdlp_theme");
+				const savedTheme = requestedTheme === "dark" || requestedTheme === "light" ? "" : window.localStorage.getItem("bdlpThemeMode");
+				const theme = requestedTheme === "dark" || requestedTheme === "light"
+					? requestedTheme
+					: savedTheme === "dark" || savedTheme === "light"
+						? savedTheme
+						: window.matchMedia?.("(prefers-color-scheme: dark)").matches
+							? "dark"
+							: "light";
+				document.documentElement.setAttribute("data-bdlp-theme", theme);
+				document.documentElement.style.colorScheme = theme;
+			} catch (error) {
+				document.documentElement.setAttribute("data-bdlp-theme", "light");
+			}
+		</script>
+	</head>
+	<body class={`bdlp-app-body bdlp-page-${active}`}>
+		<div class="bdlp-agent-admin-wrap">
+			<div class="bdlp-agent-app" data-bdlp-theme="light" style={brandStyle(profile)}>
+				<script is:inline>
+					try {
+						const params = new URLSearchParams(window.location.search);
+						const requestedTheme = params.get("theme") || params.get("bdlp_theme");
+						const savedTheme = requestedTheme === "dark" || requestedTheme === "light" ? "" : window.localStorage.getItem("bdlpThemeMode");
+						const theme = requestedTheme === "dark" || requestedTheme === "light"
+							? requestedTheme
+							: savedTheme === "dark" || savedTheme === "light"
+								? savedTheme
+								: window.matchMedia?.("(prefers-color-scheme: dark)").matches
+									? "dark"
+									: "light";
+						document.body.setAttribute("data-bdlp-theme", theme);
+						document.querySelector(".bdlp-agent-app")?.setAttribute("data-bdlp-theme", theme);
+					} catch (error) {
+						document.querySelector(".bdlp-agent-app")?.setAttribute("data-bdlp-theme", "light");
+					}
+				</script>
+				<input type="checkbox" id="bdlp-mobile-nav-toggle" class="bdlp-mobile-nav-toggle" hidden />
+				<label for="bdlp-mobile-nav-toggle" class="bdlp-mobile-nav-button" aria-label="Open navigation">
+					<span></span>
+					<span></span>
+					<span></span>
+				</label>
+				<label for="bdlp-mobile-nav-toggle" class="bdlp-mobile-nav-overlay" aria-hidden="true"></label>
+
+				<aside class="bdlp-app-vertical-nav">
+					<div class="bdlp-nav-header">
+						<div class="bdlp-nav-header-inner">
+							<div class="bdlp-nav-site-logo-wrap">
+								<div class="bdlp-nav-fallback-mark">{brandName.slice(0, 1).toUpperCase()}</div>
+								<div class="bdlp-nav-fallback-copy">
+									<strong>{brandName}</strong>
+									<span>AI production</span>
+								</div>
+							</div>
+							<label for="bdlp-mobile-nav-toggle" class="bdlp-mobile-nav-close" aria-label="Close navigation">&times;</label>
+						</div>
+					</div>
+
+					<nav class="bdlp-nav-links" aria-label="BDLP navigation">
+						{navGroups.map((group) => (
+							<div class="bdlp-nav-group">
+								<div class="bdlp-nav-group-label">{group.label}</div>
+								{group.items.map((item) => (
+									<a
+										class:list={{ active: active === item.key, "is-context-locked": item.requiresContext && !contextReadiness.ready }}
+										href={item.url}
+										aria-label={item.requiresContext && !contextReadiness.ready ? `${item.label} locked until AI Context Profile reaches 80 percent` : item.label}
+									>
+										<span>{item.label}</span>
+										{item.requiresContext && !contextReadiness.ready && <small>Locked</small>}
+									</a>
+								))}
+							</div>
+						))}
+					</nav>
+
+					<div class="bdlp-nav-theme-switch-wrap">
+						<button type="button" class="bdlp-nav-theme-switch" id="bdlpThemeToggle" aria-label="Toggle light and dark mode" aria-pressed="false">
+							<span class="bdlp-nav-theme-switch-label bdlp-nav-theme-switch-label-light">Light</span>
+							<span class="bdlp-nav-theme-switch-track"><span class="bdlp-nav-theme-switch-thumb"></span></span>
+							<span class="bdlp-nav-theme-switch-label bdlp-nav-theme-switch-label-dark">Dark</span>
+						</button>
+					</div>
+
+					<div class="bdlp-nav-user-profile-wrap">
+						<a class:list={["bdlp-nav-user-main", { active: active === "settings" }]} href={profileUrl}>
+							<div class="bdlp-nav-user-avatar">{displayName.slice(0, 1).toUpperCase()}</div>
+							<div class="bdlp-nav-user-meta">
+								<div class="bdlp-nav-user-name">{displayName}</div>
+								<div class="bdlp-nav-user-role">{displayRole}</div>
+							</div>
+						</a>
+					</div>
+				</aside>
+
+				<main class="bdlp-app-page-content">
+					<header class="bdlp-page-header">
+						<p class="bdlp-page-eyebrow">{eyebrow}</p>
+						<h1>{title}</h1>
+						<p class="bdlp-page-intro">{intro}</p>
+					</header>
+					{showContextFlow && (
+						<section class:list={["bdlp-context-flow-panel", { "is-ready": contextReadiness.ready }]} aria-label="AI Context Profile setup progress">
+							<div class="bdlp-context-flow-head">
+								<div>
+									<p class="bdlp-page-eyebrow">AI Context Profile</p>
+									<h2>Context needed</h2>
+									<p>{contextReadiness.ready ? "Ready for content generation." : contextReadiness.message}</p>
+								</div>
+								<div class="bdlp-context-flow-score">
+									<strong>{contextReadiness.score}%</strong>
+									<span>Need {contextReadiness.minimum_score}%</span>
+								</div>
+							</div>
+							<div class="bdlp-context-flow-steps">
+								{contextReadiness.steps.map((step, index) => (
+									<a class:list={["bdlp-context-flow-step", `is-${step.status}`]} href={step.href}>
+										<span>{index + 1}</span>
+										<strong>{step.label}</strong>
+										<small>{step.score}% - {step.status}</small>
+									</a>
+								))}
+							</div>
+							{!contextReadiness.ready && contextReadiness.blocking_steps.length > 0 && (
+								<p class="bdlp-context-flow-warning">
+									Next unlock task: {contextReadiness.blocking_steps[0].action}
+								</p>
+							)}
+						</section>
+					)}
+					<div class="bdlp-page-stack">
+						<slot />
+					</div>
+				</main>
+			</div>
+		</div>
+
+		<script>
+			const app = document.querySelector(".bdlp-agent-app");
+			const themeToggle = document.getElementById("bdlpThemeToggle");
+			const storageKey = "bdlpThemeMode";
+			const stableScrollKey = "bdlpStableScroll";
+
+			function preserveStableScroll(targetUrl) {
+				try {
+					const target = new URL(targetUrl || window.location.href, window.location.origin);
+					window.sessionStorage.setItem(stableScrollKey, JSON.stringify({
+						pathname: target.pathname,
+						x: window.scrollX || 0,
+						y: window.scrollY || 0,
+						ts: Date.now(),
+					}));
+				} catch (error) {
+					// Scroll stability is a UI nicety; failed storage should not block the action.
+				}
+			}
+
+			function restoreStableScroll() {
+				try {
+					const raw = window.sessionStorage.getItem(stableScrollKey);
+					if (!raw) return;
+					const saved = JSON.parse(raw);
+					window.sessionStorage.removeItem(stableScrollKey);
+					if (!saved || saved.pathname !== window.location.pathname) return;
+					if (Date.now() - Number(saved.ts || 0) > 120000) return;
+					window.history.scrollRestoration = "manual";
+					const x = Number(saved.x) || 0;
+					const y = Number(saved.y) || 0;
+					requestAnimationFrame(() => {
+						window.scrollTo(x, y);
+						requestAnimationFrame(() => window.scrollTo(x, y));
+					});
+				} catch (error) {
+					window.sessionStorage.removeItem(stableScrollKey);
+				}
+			}
+
+			window.bdlpPreserveStableScroll = preserveStableScroll;
+			window.bdlpNavigateStable = (targetUrl) => {
+				preserveStableScroll(targetUrl);
+				window.location.href = targetUrl;
+			};
+			window.bdlpReloadStable = () => {
+				preserveStableScroll(window.location.href);
+				window.location.reload();
+			};
+			restoreStableScroll();
+
+			function resolveInitialTheme() {
+				const params = new URLSearchParams(window.location.search);
+				const requestedTheme = params.get("theme") || params.get("bdlp_theme");
+				if (requestedTheme === "dark" || requestedTheme === "light") return requestedTheme;
+				const savedTheme = window.localStorage.getItem(storageKey);
+				if (savedTheme === "dark" || savedTheme === "light") return savedTheme;
+				return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+			}
+
+			function applyTheme(theme) {
+				if (!app) return;
+				document.documentElement.setAttribute("data-bdlp-theme", theme);
+				document.body.setAttribute("data-bdlp-theme", theme);
+				document.documentElement.style.colorScheme = theme;
+				app.setAttribute("data-bdlp-theme", theme);
+				themeToggle?.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+				window.localStorage.setItem(storageKey, theme);
+			}
+
+			applyTheme(resolveInitialTheme());
+			themeToggle?.addEventListener("click", () => {
+				applyTheme(app?.getAttribute("data-bdlp-theme") === "dark" ? "light" : "dark");
+			});
+
+			document.querySelectorAll("[data-tab-group]").forEach((group) => {
+				const buttons = Array.from(group.querySelectorAll("[data-tab-target]")).filter((button) => button.closest("[data-tab-group]") === group);
+				const panels = Array.from(group.querySelectorAll("[data-tab-panel]")).filter((panel) => panel.closest("[data-tab-group]") === group);
+				const queryTab = new URLSearchParams(window.location.search).get("bdlp_tab") || new URLSearchParams(window.location.search).get("tab");
+				const defaultTab = group.getAttribute("data-tab-default") || buttons[0]?.getAttribute("data-tab-target");
+
+				function setActiveTab(tabName) {
+					buttons.forEach((button) => {
+						const isActive = button.getAttribute("data-tab-target") === tabName;
+						button.classList.toggle("is-active", isActive);
+						button.setAttribute("aria-selected", isActive ? "true" : "false");
+						button.setAttribute("tabindex", isActive ? "0" : "-1");
+					});
+
+					panels.forEach((panel) => {
+						const isActive = panel.getAttribute("data-tab-panel") === tabName;
+						panel.classList.toggle("is-active", isActive);
+						panel.toggleAttribute("hidden", !isActive);
+					});
+				}
+
+				buttons.forEach((button) => {
+					button.addEventListener("click", () => setActiveTab(button.getAttribute("data-tab-target")));
+				});
+
+				const requestedTab = queryTab && buttons.some((button) => button.getAttribute("data-tab-target") === queryTab) ? queryTab : defaultTab;
+				if (requestedTab) setActiveTab(requestedTab);
+			});
+
+			document.querySelectorAll(".bdlp-color-field input[type='color']").forEach((input) => {
+				input.addEventListener("input", () => {
+					const name = input.getAttribute("name");
+					const label = name ? document.querySelector(`[data-color-value="${name}"]`) : null;
+					if (label) label.textContent = input.value;
+				});
+			});
+		</script>
+		<script src="/assets/field-ai-assist.js" defer></script>
+	</body>
+</html>

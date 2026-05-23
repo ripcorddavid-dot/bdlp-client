@@ -1,0 +1,574 @@
+---
+import TabButton from "../components/TabButton.astro";
+import { textToPoints } from "../data/bdlp";
+import AppShell from "../layouts/AppShell.astro";
+import { getBusinessProfile } from "../server/business-profile-db";
+import { getAiContextReadiness } from "../server/context-readiness";
+import {
+	buildDefaultNewsletterDraft,
+	getNewsletterDrafts,
+	getNewsletterTemplates,
+	type NewsletterDraft,
+	type NewsletterTemplate,
+} from "../server/newsletter-db";
+import { getNewsletterSendEvents, getNewsletterSubscriberSummary } from "../server/newsletter-subscriber-db";
+import { getPersonas } from "../server/persona-db";
+import { getLatestResearchJob } from "../server/research-db";
+
+const profile = getBusinessProfile();
+const personas = getPersonas();
+const latestJob = getLatestResearchJob();
+const latestBrief = latestJob?.brief ?? null;
+const contextReadiness = getAiContextReadiness();
+const selectedPersonaId = Astro.url.searchParams.get("persona_id") || personas[0]?.id || "";
+const lockedDraft: NewsletterDraft = {
+	id: "",
+	title: "Complete AI Context Profile to unlock newsletter generation",
+	body: "<p>Newsletter generation unlocks when the five-step AI Context Profile reaches 80%.</p>",
+	status: "draft",
+	scheduled_at: "",
+	persona_id: "",
+	campaign: "",
+	ai_model: "astro:context-gate",
+	newsletter_template_id: "",
+	builder_state: null,
+	source_research_job_id: "",
+	created_at: "",
+	updated_at: "",
+};
+const defaultDraft = contextReadiness.ready ? buildDefaultNewsletterDraft(selectedPersonaId) : lockedDraft;
+const drafts = getNewsletterDrafts();
+const templates = getNewsletterTemplates();
+const subscriberSummary = getNewsletterSubscriberSummary();
+const sendEvents = getNewsletterSendEvents(6);
+const researchSections = latestBrief?.sections ? Object.keys(latestBrief.sections).length : 0;
+const businessName = profile.business_name || "Your Business";
+const industry = profile.industry || "your market";
+const audience = textToPoints(profile.target_segments)[0] || "your clients";
+const sourceCards = [
+	{
+		label: "Business Context",
+		value: businessName,
+		copy: profile.offer_summary || "Offer summary is still empty.",
+	},
+	{
+		label: "Research Brief",
+		value: latestJob?.status === "complete" ? "Ready" : "Pending",
+		copy: `${researchSections} saved research sections available for newsletter framing.`,
+	},
+	{
+		label: "Persona Library",
+		value: String(personas.length),
+		copy: personas[0] ? `Defaulting to ${personas[0].name}.` : "No saved persona yet; a local draft persona will be used.",
+	},
+];
+const statusLabels: Record<NewsletterDraft["status"], string> = {
+	draft: "Draft",
+	review: "Review",
+	approved: "Approved",
+	sending: "Sending",
+	published: "Published",
+	failed: "Failed",
+};
+
+function stateLabel(draft: NewsletterDraft | NewsletterTemplate): string {
+	if ("status" in draft) {
+		return draft.scheduled_at || "Not scheduled yet";
+	}
+	return `Updated ${draft.updated_at || "recently"}`;
+}
+---
+
+<AppShell
+	active="newsletter-builder"
+	eyebrow="Email Builder"
+	title="Newsletter Builder"
+	intro="Build email-ready newsletters from saved Business Context, latest research, and saved personas."
+>
+	{Astro.url.searchParams.has("newsletter_saved") && (
+		<div class="bdlp-panel">
+			<p class="bdlp-panel-copy">Newsletter draft saved.</p>
+		</div>
+	)}
+
+	{Astro.url.searchParams.has("template_saved") && (
+		<div class="bdlp-panel">
+			<p class="bdlp-panel-copy">Newsletter layout template saved.</p>
+		</div>
+	)}
+
+	<div class="bdlp-website-scan-modal" data-newsletter-thinking-modal hidden>
+		<div class="bdlp-website-scan-modal-card" role="dialog" aria-modal="true" aria-live="polite">
+			<div class="bdlp-website-scan-spinner" aria-hidden="true"></div>
+			<div>
+				<p class="bdlp-agent-eyebrow">Newsletter Generator</p>
+				<h3>Newsletter draft is being generated, please wait.</h3>
+				<p>Astro is assembling Business Context, research, persona, and newsletter structure into a fresh draft. Please do not click away while this is running.</p>
+			</div>
+		</div>
+	</div>
+
+	<div class="bdlp-tab-shell" data-tab-group data-tab-default="visual-builder">
+		<div class="bdlp-tab-shell-header">
+			<div>
+				<h2>Create Newsletter</h2>
+				<p class="bdlp-card-copy">
+					Generate an email-ready issue from the current Astro database, then save it as a draft or reusable layout.
+				</p>
+			</div>
+			<div class="bdlp-tab-list" role="tablist" aria-label="Newsletter builder sections">
+				<TabButton tab="visual-builder" label="Builder" description="Generate, preview, and save a newsletter." active />
+				<TabButton tab="code-builder" label="Code" description="Edit the raw email HTML." />
+				<TabButton tab="saved-drafts" label="Drafts" description="Review saved templates and drafts." />
+			</div>
+		</div>
+
+		<section class="bdlp-tab-panel is-active" data-tab-panel="visual-builder">
+			{!contextReadiness.ready && (
+				<section class="bdlp-context-quality-callout needs-work">
+					<div>
+						<span>Content Locked</span>
+						<strong>{contextReadiness.score}% AI Context Profile</strong>
+						<p>Newsletter generation and template building unlock at 80% once all five context sources have usable signal.</p>
+					</div>
+					<a class="button" href={contextReadiness.blocking_steps[0]?.href || "/business-overview/"}>Complete Next Step</a>
+				</section>
+			)}
+			<section class="bdlp-workspace-panel bdlp-insight-banner">
+				<div class="bdlp-section-heading">
+					<h3>Newsletter Source Stack</h3>
+					<p>
+						This builder now consumes the same Astro data chain as the rest of the migration: context, research, personas, then saved newsletter output.
+					</p>
+				</div>
+				<div class="bdlp-research-snapshot-grid">
+					{sourceCards.map((card) => (
+						<div class="bdlp-signal-card">
+							<span class="bdlp-chip">{card.label}</span>
+							<h3>{card.value}</h3>
+							<p class="bdlp-panel-copy">{card.copy}</p>
+						</div>
+					))}
+				</div>
+			</section>
+
+			<div class="bdlp-newsletter-code-grid" data-newsletter-builder-lite>
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>Generate Issue</h3>
+						<p>
+							The default issue is assembled from {industry}, {audience}, the latest research signals, and the selected persona.
+						</p>
+					</div>
+
+					<form class="bdlp-business-form" data-newsletter-form data-context-ready={contextReadiness.ready ? "1" : "0"}>
+						<input type="hidden" name="id" value="" data-newsletter-id />
+						<input type="hidden" name="builder_state" value={JSON.stringify(defaultDraft.builder_state)} data-newsletter-state />
+						<input type="hidden" name="source_research_job_id" value={defaultDraft.source_research_job_id} data-newsletter-research-id />
+						<input type="hidden" name="ai_model" value={defaultDraft.ai_model} />
+
+						<label class="bdlp-lead-console-field">
+							<span>Newsletter Title</span>
+							<input type="text" name="title" value={defaultDraft.title} data-newsletter-title />
+						</label>
+
+						<div class="bdlp-form-grid">
+							<label class="bdlp-lead-console-field">
+								<span>Persona</span>
+								<select name="persona_id" data-newsletter-persona>
+									{personas.length > 0 ? (
+										personas.map((persona) => (
+											<option value={persona.id} selected={persona.id === selectedPersonaId}>{persona.name || "Untitled Persona"}</option>
+										))
+									) : (
+										<option value="">Auto-built draft persona</option>
+									)}
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Campaign Theme</span>
+								<input type="text" name="campaign" value="" placeholder="Monthly market note" data-newsletter-campaign />
+							</label>
+						</div>
+
+						<div class="bdlp-form-grid">
+							<label class="bdlp-lead-console-field">
+								<span>Status</span>
+								<select name="status">
+									<option value="review" selected>Review</option>
+									<option value="draft">Draft</option>
+									<option value="approved">Approved</option>
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Scheduled At</span>
+								<input type="datetime-local" name="scheduled_at" />
+							</label>
+						</div>
+
+						<label class="bdlp-lead-console-field">
+							<span>Continue Saved Template</span>
+							<select data-newsletter-template-select>
+								<option value="">Start from current context</option>
+								{templates.map((template) => (
+									<option value={template.id}>{template.title}</option>
+								))}
+							</select>
+						</label>
+
+						<div class="bdlp-lead-console-actions bdlp-newsletter-save-actions">
+							<button type="button" class="button" data-newsletter-generate disabled={!contextReadiness.ready}>Regenerate From Context</button>
+							<button type="button" class="button" data-newsletter-save-template disabled={!contextReadiness.ready}>Save Email Newsletter Template</button>
+							<button type="submit" class="button button-primary" disabled={!contextReadiness.ready}>
+								{contextReadiness.ready ? "Save Draft" : "Complete Context To Unlock"}
+							</button>
+						</div>
+						<p class="bdlp-card-copy" data-newsletter-status aria-live="polite"></p>
+					</form>
+
+					<section class="bdlp-newsletter-save-panel bdlp-newsletter-save-panel--bottom">
+						<div class="bdlp-newsletter-save-head">
+							<h3>Generated HTML/CSS</h3>
+						</div>
+						<textarea rows="16" data-newsletter-output>{defaultDraft.body}</textarea>
+					</section>
+				</section>
+
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>Preview</h3>
+						<p>This is the exact saved HTML rendered in a sandboxed preview frame.</p>
+					</div>
+					<iframe class="bdlp-newsletter-frame bdlp-newsletter-frame--tall" title="Newsletter preview" srcdoc={defaultDraft.body} sandbox data-newsletter-frame></iframe>
+				</section>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="code-builder" hidden>
+			<div class="bdlp-newsletter-code-grid" data-newsletter-code-workspace>
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>Paste Code</h3>
+						<p>Paste full HTML and CSS, then preview and save as a review draft from the Builder tab.</p>
+					</div>
+					<label class="bdlp-lead-console-field">
+						<span>Custom Code</span>
+						<textarea rows="28" data-newsletter-code-input>{defaultDraft.body}</textarea>
+					</label>
+					<div class="bdlp-lead-console-actions">
+						<button type="button" class="button" data-newsletter-code-refresh>Refresh Preview</button>
+					</div>
+				</section>
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>Code Preview</h3>
+					</div>
+					<iframe class="bdlp-newsletter-frame bdlp-newsletter-frame--tall" title="Custom newsletter code preview" srcdoc={defaultDraft.body} sandbox data-newsletter-code-frame></iframe>
+				</section>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="saved-drafts" hidden>
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Reusable Layouts</h3>
+					<p>The AI Content Generator can use these saved layouts when generating campaign-specific newsletter drafts later.</p>
+				</div>
+				{templates.length === 0 ? (
+					<div class="bdlp-empty-state">
+						<p class="bdlp-panel-copy">No reusable newsletter layouts saved yet.</p>
+					</div>
+				) : (
+					<div class="bdlp-lead-results-grid">
+						{templates.map((template) => (
+							<article class="bdlp-lead-result-card">
+								<div class="bdlp-channel-card-top">
+									<h3>{template.title}</h3>
+									<span class="bdlp-chip">Template</span>
+								</div>
+								<p class="bdlp-empty-copy">{stateLabel(template)}</p>
+								<iframe class="bdlp-newsletter-mini-frame" title={template.title} srcdoc={template.body} sandbox></iframe>
+								<button type="button" class="button-link-delete" data-delete-newsletter-template={template.id}>Delete Template</button>
+							</article>
+						))}
+					</div>
+				)}
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Saved Drafts</h3>
+					<p>Send tests go only to your signed-in account. Production sends use {subscriberSummary.sendable} active recipient{subscriberSummary.sendable === 1 ? "" : "s"} and suppress paused or unsubscribed contacts.</p>
+				</div>
+				<p class="bdlp-card-copy" data-newsletter-send-status aria-live="polite"></p>
+				{drafts.length === 0 ? (
+					<div class="bdlp-empty-state">
+						<p class="bdlp-panel-copy">No newsletter drafts saved yet.</p>
+					</div>
+				) : (
+					<div class="bdlp-lead-results-grid">
+						{drafts.map((draft) => (
+							<article class="bdlp-lead-result-card">
+								<div class="bdlp-channel-card-top">
+									<h3>{draft.title}</h3>
+									<span class="bdlp-chip">{statusLabels[draft.status]}</span>
+								</div>
+								<p class="bdlp-empty-copy">{stateLabel(draft)}</p>
+								<p class="bdlp-empty-copy">Production recipient count: {subscriberSummary.sendable} active / {subscriberSummary.suppressed} suppressed.</p>
+								<iframe class="bdlp-newsletter-mini-frame" title={draft.title} srcdoc={draft.body} sandbox></iframe>
+								<div class="bdlp-lead-console-actions">
+									<button type="button" class="button" data-newsletter-test-send={draft.id}>Send Test</button>
+									<button type="button" class="button-link-delete" data-delete-newsletter-draft={draft.id}>Delete Draft</button>
+								</div>
+							</article>
+						))}
+					</div>
+				)}
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Recent Email Sends</h3>
+					<p>SMTP test and production sends appear here after they run.</p>
+				</div>
+				{sendEvents.length === 0 ? (
+					<div class="bdlp-empty-state">
+						<p class="bdlp-panel-copy">No email send events recorded yet.</p>
+					</div>
+				) : (
+					<div class="bdlp-approved-event-list">
+						{sendEvents.map((event) => (
+							<p class="bdlp-empty-copy">
+								<strong>{event.event_type}</strong> {event.status} - {event.recipient_email}: {event.message || event.provider || "event saved"}
+							</p>
+						))}
+					</div>
+				)}
+			</section>
+		</section>
+	</div>
+
+	<script>
+		const form = document.querySelector("[data-newsletter-form]");
+		const titleInput = document.querySelector("[data-newsletter-title]");
+		const personaSelect = document.querySelector("[data-newsletter-persona]");
+		const campaignInput = document.querySelector("[data-newsletter-campaign]");
+		const stateInput = document.querySelector("[data-newsletter-state]");
+		const researchInput = document.querySelector("[data-newsletter-research-id]");
+		const output = document.querySelector("[data-newsletter-output]");
+		const codeInput = document.querySelector("[data-newsletter-code-input]");
+		const frame = document.querySelector("[data-newsletter-frame]");
+		const codeFrame = document.querySelector("[data-newsletter-code-frame]");
+		const status = document.querySelector("[data-newsletter-status]");
+		const generateButton = document.querySelector("[data-newsletter-generate]");
+		const saveTemplateButton = document.querySelector("[data-newsletter-save-template]");
+		const templateSelect = document.querySelector("[data-newsletter-template-select]");
+		const newsletterModal = document.querySelector("[data-newsletter-thinking-modal]");
+		const sendStatus = document.querySelector("[data-newsletter-send-status]");
+
+		function setStatus(message) {
+			if (status) status.textContent = message;
+		}
+
+		function setSendStatus(message) {
+			if (sendStatus) sendStatus.textContent = message;
+		}
+
+		function showNewsletterModal() {
+			newsletterModal?.removeAttribute("hidden");
+		}
+
+		function hideNewsletterModal() {
+			newsletterModal?.setAttribute("hidden", "");
+		}
+
+		function setHtml(html) {
+			if (output instanceof HTMLTextAreaElement) output.value = html || "";
+			if (codeInput instanceof HTMLTextAreaElement) codeInput.value = html || "";
+			if (frame instanceof HTMLIFrameElement) frame.srcdoc = html || "";
+			if (codeFrame instanceof HTMLIFrameElement) codeFrame.srcdoc = html || "";
+		}
+
+		function currentPayload() {
+			if (!(form instanceof HTMLFormElement)) return {};
+			const payload = Object.fromEntries(new FormData(form).entries());
+			payload.body = output instanceof HTMLTextAreaElement ? output.value : "";
+			payload.builder_state = stateInput instanceof HTMLInputElement ? stateInput.value : "";
+			payload.source_research_job_id = researchInput instanceof HTMLInputElement ? researchInput.value : "";
+			return payload;
+		}
+
+		function contextIsReady() {
+			return form?.getAttribute("data-context-ready") === "1";
+		}
+
+		function showContextGateStatus() {
+			setStatus("Complete the five-step AI Context Profile to at least 80% before generating content or saving templates.");
+		}
+
+		async function regenerate() {
+			if (!contextIsReady()) {
+				showContextGateStatus();
+				return;
+			}
+			const personaId = personaSelect instanceof HTMLSelectElement ? personaSelect.value : "";
+			const campaign = campaignInput instanceof HTMLInputElement ? campaignInput.value : "";
+			setStatus("Generating newsletter from Business Context, Research Brief, and Persona. Please do not click away while this is running.");
+			if (generateButton instanceof HTMLButtonElement) generateButton.disabled = true;
+			showNewsletterModal();
+			try {
+				const url = new URL("/api/newsletters/default", window.location.origin);
+				if (personaId) url.searchParams.set("persona_id", personaId);
+				if (campaign) url.searchParams.set("campaign", campaign);
+				const response = await fetch(url);
+				const payload = await response.json();
+				if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not generate newsletter.");
+
+				if (titleInput instanceof HTMLInputElement) titleInput.value = payload.draft.title || "";
+				if (stateInput instanceof HTMLInputElement) stateInput.value = JSON.stringify(payload.draft.builder_state || null);
+				if (researchInput instanceof HTMLInputElement) researchInput.value = payload.draft.source_research_job_id || "";
+				setHtml(payload.draft.body || "");
+				setStatus("Newsletter regenerated. Review the preview, then save it.");
+			} finally {
+				hideNewsletterModal();
+				if (generateButton instanceof HTMLButtonElement) generateButton.disabled = false;
+			}
+		}
+
+		generateButton?.addEventListener("click", () => {
+			regenerate().catch((error) => setStatus(error instanceof Error ? error.message : "Could not generate newsletter."));
+		});
+
+		templateSelect?.addEventListener("change", async () => {
+			if (!(templateSelect instanceof HTMLSelectElement)) return;
+			if (!templateSelect.value) {
+				await regenerate().catch((error) => setStatus(error instanceof Error ? error.message : "Could not generate newsletter."));
+				return;
+			}
+			setStatus("Loading saved newsletter template...");
+			const response = await fetch(`/api/newsletter-templates/${encodeURIComponent(templateSelect.value)}`);
+			const payload = await response.json();
+			if (!response.ok || !payload.ok) {
+				setStatus(payload.message || "Could not load template.");
+				return;
+			}
+			if (titleInput instanceof HTMLInputElement) titleInput.value = payload.template.title || "";
+			if (stateInput instanceof HTMLInputElement) stateInput.value = payload.template.builder_state ? JSON.stringify(payload.template.builder_state) : "";
+			setHtml(payload.template.body || "");
+			setStatus("Template loaded.");
+		});
+
+		output?.addEventListener("input", () => {
+			if (output instanceof HTMLTextAreaElement) setHtml(output.value);
+		});
+
+		codeInput?.addEventListener("input", () => {
+			if (codeInput instanceof HTMLTextAreaElement) setHtml(codeInput.value);
+		});
+
+		document.querySelector("[data-newsletter-code-refresh]")?.addEventListener("click", () => {
+			if (codeInput instanceof HTMLTextAreaElement) setHtml(codeInput.value);
+		});
+
+		form?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!contextIsReady()) {
+				showContextGateStatus();
+				return;
+			}
+			setStatus("Saving newsletter draft to SQLite...");
+			try {
+				const response = await fetch("/api/newsletters", {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify(currentPayload()),
+				});
+				const payload = await response.json();
+				if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not save draft.");
+				window.bdlpNavigateStable(`/newsletter-builder/?newsletter_saved=1&bdlp_tab=saved-drafts&id=${encodeURIComponent(payload.draft.id)}`);
+			} catch (error) {
+				setStatus(error instanceof Error ? error.message : "Could not save newsletter draft.");
+			}
+		});
+
+		saveTemplateButton?.addEventListener("click", async () => {
+			if (!contextIsReady()) {
+				showContextGateStatus();
+				return;
+			}
+			setStatus("Saving reusable newsletter template to SQLite...");
+			const payload = currentPayload();
+			try {
+				const response = await fetch("/api/newsletter-templates", {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify({
+						title: payload.title,
+						body: payload.body,
+						builder_state: payload.builder_state,
+					}),
+				});
+				const result = await response.json();
+				if (!response.ok || !result.ok) throw new Error(result.message || "Could not save template.");
+				window.bdlpNavigateStable(`/newsletter-builder/?template_saved=1&bdlp_tab=saved-drafts&id=${encodeURIComponent(result.template.id)}`);
+			} catch (error) {
+				setStatus(error instanceof Error ? error.message : "Could not save newsletter template.");
+			}
+		});
+
+		document.querySelectorAll("[data-delete-newsletter-draft]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-delete-newsletter-draft");
+				if (!id || !window.confirm("Delete this newsletter draft?")) return;
+				const response = await fetch(`/api/newsletters/${encodeURIComponent(id)}`, {
+					method: "DELETE",
+					headers: { "Content-Type": "application/json" },
+					body: "{}",
+				});
+				if (response.ok) window.bdlpNavigateStable("/newsletter-builder/?bdlp_tab=saved-drafts");
+			});
+		});
+
+		document.querySelectorAll("[data-delete-newsletter-template]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-delete-newsletter-template");
+				if (!id || !window.confirm("Delete this newsletter template?")) return;
+				const response = await fetch(`/api/newsletter-templates/${encodeURIComponent(id)}`, {
+					method: "DELETE",
+					headers: { "Content-Type": "application/json" },
+					body: "{}",
+				});
+				if (response.ok) window.bdlpNavigateStable("/newsletter-builder/?bdlp_tab=saved-drafts");
+			});
+		});
+
+		document.querySelectorAll("[data-newsletter-test-send]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-newsletter-test-send");
+				if (!id || !window.confirm("Send this newsletter test to your signed-in account email?")) return;
+				const originalText = button.textContent || "Send Test";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Sending...";
+				}
+				setSendStatus("Sending newsletter test...");
+				try {
+					const response = await fetch(`/api/newsletters/${encodeURIComponent(id)}/send-test`, { method: "POST" });
+					const result = await response.json().catch(() => ({ ok: false, message: "The server did not return a readable response." }));
+					if (!response.ok || !result.ok) throw new Error(result.message || "Newsletter test send failed.");
+					window.bdlpNavigateStable("/newsletter-builder/?bdlp_tab=saved-drafts&test_sent=1");
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
+					setSendStatus(error instanceof Error ? error.message : "Newsletter test send failed.");
+				}
+			});
+		});
+	</script>
+</AppShell>

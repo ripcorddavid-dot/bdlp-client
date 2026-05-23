@@ -1,0 +1,1141 @@
+---
+import TabButton from "../components/TabButton.astro";
+import AppShell from "../layouts/AppShell.astro";
+import { getAiContextReadiness } from "../server/context-readiness";
+import {
+	buildKimiWorkspaceSnapshot,
+	getKimiArtifacts,
+	getKimiJobs,
+	getKimiSettings,
+	type KimiArtifact,
+	type KimiContextCard,
+	type KimiJob,
+} from "../server/kimi-db";
+import { parseSourceReferences, sourceReferenceOriginLabel, type SourceReferenceRecord } from "../server/source-reference-utils";
+
+const snapshot = buildKimiWorkspaceSnapshot();
+const jobs = getKimiJobs();
+const artifacts = getKimiArtifacts();
+const settings = getKimiSettings();
+const contextReadiness = getAiContextReadiness();
+const today = new Date().toISOString().slice(0, 10);
+const latestJob = jobs[0];
+const generatedCount = Number(Astro.url.searchParams.get("generated_content") || 0);
+const selectedJobId = Astro.url.searchParams.get("job") || latestJob?.id || "";
+const selectedJob = jobs.find((job) => job.id === selectedJobId) || latestJob;
+const statusLabels: Record<KimiJob["status"], string> = {
+	queued: "Queued",
+	running: "Running",
+	complete: "Complete",
+	failed: "Failed",
+};
+const kindLabels: Record<KimiJob["kind"], string> = {
+	calendar_batch: "Calendar Batch",
+	chat: "Chat",
+	newsletter_improvement: "Newsletter Improvement",
+	campaign_brief: "Campaign Brief",
+	persona_refinement: "Persona Refinement",
+	research_summary: "Research Summary",
+};
+
+function previewText(value: string, maxWords = 34): string {
+	const text = value
+		.replace(/<style[\s\S]*?<\/style>/gi, " ")
+		.replace(/<script[\s\S]*?<\/script>/gi, " ")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	const words = text.split(/\s+/).filter(Boolean);
+	if (words.length <= maxWords) return words.join(" ");
+	return `${words.slice(0, maxWords).join(" ")}...`;
+}
+
+function renderContextCards(cards: KimiContextCard[]) {
+	return cards.length ? cards : [{ label: "No Data", value: "Nothing has been saved for this source yet." }];
+}
+
+function artifactMeta(artifact: KimiArtifact, key: string): string {
+	const value = artifact.metadata[key];
+	if (typeof value === "number") return String(value);
+	if (typeof value === "boolean") return value ? "Yes" : "No";
+	return typeof value === "string" ? value : "";
+}
+
+function artifactMetaList(artifact: KimiArtifact, key: string): string[] {
+	const value = artifact.metadata[key];
+	if (Array.isArray(value)) return value.map((item) => String(item || "").trim()).filter(Boolean);
+	if (typeof value === "string") {
+		return value
+			.split(/\n+/)
+			.map((item) => item.trim())
+			.filter(Boolean);
+	}
+	return [];
+}
+
+function artifactSources(artifact: KimiArtifact): SourceReferenceRecord[] {
+	return parseSourceReferences(artifact.metadata.source_reference_data || artifact.metadata.source_references || "");
+}
+
+function artifactHasAny(artifact: KimiArtifact, keys: string[]): boolean {
+	return keys.some((key) => Boolean(artifactMeta(artifact, key)));
+}
+
+const priorityControls = [
+	{
+		key: "business_context",
+		label: "Business Context",
+		description: "Main source of truth.",
+	},
+	{
+		key: "website_context",
+		label: "Website Context",
+		description: "Voice, services, CTAs, proof.",
+	},
+	{
+		key: "research_brief",
+		label: "Research Brief",
+		description: "Gaps, pains, angles.",
+	},
+	{
+		key: "fresh_news",
+		label: "Fresh News",
+		description: "Timely hooks.",
+	},
+	{
+		key: "personas",
+		label: "Personas",
+		description: "Audience motives.",
+	},
+] as const;
+---
+
+<AppShell
+	active="kimi-workspace"
+	eyebrow="AI Workspace"
+	title="AI Content Generator"
+	intro="Create review-ready drafts from saved context."
+>
+	{generatedCount > 0 && (
+		<div class="bdlp-generation-modal" role="dialog" aria-modal="true" aria-labelledby="bdlp-generation-modal-title">
+			<div class="bdlp-generation-modal-card">
+				<p class="bdlp-agent-eyebrow">AI Output Saved</p>
+				<h2 id="bdlp-generation-modal-title">{generatedCount} artifact{generatedCount === 1 ? "" : "s"} saved to SQLite.</h2>
+				<p>Calendar drafts are ready for review.</p>
+				<div class="bdlp-generation-modal-actions">
+					<a class="button button-primary" href="/kimi-workspace/?bdlp_tab=jobs">View Saved Jobs</a>
+					<a class="button" href="/content-calendar/">Open Content Calendar</a>
+				</div>
+			</div>
+		</div>
+	)}
+
+	<div class="bdlp-website-scan-modal" data-kimi-generation-modal hidden>
+		<div class="bdlp-website-scan-modal-card" role="dialog" aria-modal="true" aria-live="polite">
+			<div class="bdlp-website-scan-spinner" aria-hidden="true"></div>
+			<div>
+				<p class="bdlp-agent-eyebrow">AI Generation</p>
+				<h3>Generating drafts.</h3>
+				<p>Reading context, news, personas, and schedule settings. Keep this tab open.</p>
+			</div>
+		</div>
+	</div>
+
+	<div class="bdlp-website-scan-modal" data-kimi-chat-modal hidden>
+		<div class="bdlp-website-scan-modal-card" role="dialog" aria-modal="true" aria-live="polite">
+			<div class="bdlp-website-scan-spinner" aria-hidden="true"></div>
+			<div>
+				<p class="bdlp-agent-eyebrow">AI Chat</p>
+				<h3>Reading the workspace.</h3>
+				<p>Checking saved context before replying. Keep this tab open.</p>
+			</div>
+		</div>
+	</div>
+
+	<div class="bdlp-tab-shell" data-tab-group data-tab-default="generator">
+		<div class="bdlp-tab-shell-header">
+			<div>
+				<h2>AI Content Generator</h2>
+				<p class="bdlp-card-copy">
+					Create content from approved context, then review it in the calendar.
+				</p>
+			</div>
+			<div class="bdlp-tab-list" role="tablist" aria-label="AI content generator sections">
+				<TabButton tab="generator" label="Generator" description="Create saved AI artifacts and calendar drafts." active />
+				<TabButton tab="chat" label="Chat" description="Ask about the current workspace." />
+				<TabButton tab="context" label="Context" description="Review the AI source data." />
+				<TabButton tab="jobs" label="Jobs" description="Inspect saved jobs and artifacts." />
+			</div>
+		</div>
+
+		<section class="bdlp-tab-panel is-active" data-tab-panel="generator">
+			<div class="bdlp-kimi-generator-layout">
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>Generate Workspace Output</h3>
+						<p>
+							Calendar batch creates scheduled review drafts.
+						</p>
+					</div>
+					<section class={`bdlp-context-quality-callout ${contextReadiness.ready ? "is-complete" : "needs-work"}`}>
+						<div>
+							<span>Context Profile</span>
+							<strong>{contextReadiness.score}% complete</strong>
+							<p>
+								{contextReadiness.ready
+									? "Ready for content generation."
+									: "Generation unlocks at 80% with usable source signal."}
+							</p>
+						</div>
+						<a class="button" href={contextReadiness.blocking_steps[0]?.href || "/business-overview/"}>Complete Context</a>
+					</section>
+
+					<form class="bdlp-generation-form" data-kimi-generation-form data-context-ready={contextReadiness.ready ? "1" : "0"}>
+						<div class="bdlp-generation-grid">
+							<label class="bdlp-lead-console-field">
+								<span>Output Type</span>
+								<select name="kind" data-kimi-kind>
+									<option value="calendar_batch" selected>Calendar draft batch</option>
+									<option value="campaign_brief">Campaign brief</option>
+									<option value="newsletter_improvement">Newsletter improvement memo</option>
+									<option value="persona_refinement">Persona refinement notes</option>
+									<option value="research_summary">Research summary for action</option>
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Campaign Theme</span>
+								<input type="text" name="campaign" placeholder="Example: patient trust, spring campaign, founder education" />
+								<small>Direction only. Blog titles use topic and intent.</small>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Persona Focus</span>
+								<select name="persona_id">
+									<option value="">Use best available persona</option>
+									{snapshot.personas.map((persona) => (
+										<option value={persona.id}>{persona.name || "Untitled Persona"}</option>
+									))}
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field" data-newsletter-target-field>
+								<span>Newsletter To Improve</span>
+								<select name="target_newsletter_id">
+									<option value="">Use latest newsletter draft</option>
+									{snapshot.newsletter_drafts.map((draft) => (
+										<option value={draft.id}>{draft.title}</option>
+									))}
+								</select>
+							</label>
+						</div>
+
+						<div class="bdlp-generation-section" data-calendar-batch-options>
+							<h4>Calendar Channels</h4>
+							<div class="bdlp-choice-grid">
+								<label class="bdlp-choice-card">
+									<input type="checkbox" name="channels" value="newsletter" checked />
+									<span>Newsletter</span>
+								</label>
+								<label class="bdlp-choice-card">
+									<input type="checkbox" name="channels" value="blog" />
+									<span>Blog</span>
+								</label>
+								<label class="bdlp-choice-card">
+									<input type="checkbox" name="channels" value="linkedin" />
+									<span>LinkedIn</span>
+								</label>
+								<label class="bdlp-choice-card">
+									<input type="checkbox" name="channels" value="x" />
+									<span>X</span>
+								</label>
+								<label class="bdlp-choice-card">
+									<input type="checkbox" name="channels" value="threads" />
+									<span>Threads</span>
+								</label>
+							</div>
+							<p class="bdlp-card-copy">
+								Drafts save to the Content Calendar.
+							</p>
+						</div>
+
+						<div class="bdlp-generation-grid" data-calendar-batch-options>
+							<label class="bdlp-lead-console-field">
+								<span>Posts per selected day</span>
+								<input type="number" name="posts_per_day" value="1" min="1" max="5" />
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Start date</span>
+								<input type="date" name="start_date" value={today} />
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Plan length</span>
+								<select name="duration_weeks">
+									<option value="1">1 week</option>
+									<option value="2" selected>2 weeks</option>
+									<option value="4">4 weeks</option>
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>First post time</span>
+								<input type="time" name="post_time" value="09:00" />
+							</label>
+						</div>
+
+						<div class="bdlp-generation-grid" data-calendar-batch-options>
+							<label class="bdlp-lead-console-field">
+								<span>Marketing cadence</span>
+								<select name="marketing_every_n">
+									<option value="4" selected>Every 4th post</option>
+									<option value="5">Every 5th post</option>
+									<option value="6">Every 6th post</option>
+									<option value="8">Every 8th post</option>
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Content mix</span>
+								<select name="content_mix">
+									<option value="balanced" selected>Balanced</option>
+									<option value="education_first">Education first</option>
+									<option value="news_led">Fresh news led</option>
+									<option value="problem_solution">Problem / solution</option>
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Humor level</span>
+								<select name="humor_level">
+									<option value="light">Light</option>
+									<option value="medium" selected>Smart and dry</option>
+									<option value="bold">Bolder wit</option>
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Fresh news</span>
+								<select name="use_fresh_news">
+									<option value="on" selected>Use daily news scan</option>
+									<option value="off">Ignore fresh news</option>
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Trend angle</span>
+								<select name="trend_angle">
+									<option value="auto" selected>Auto-rotate</option>
+									<option value="regulatory_change">Regulatory change</option>
+									<option value="buyer_behavior">Buyer behavior</option>
+									<option value="competitor_move">Competitor move</option>
+									<option value="tech_shift">Tech shift</option>
+									<option value="seasonal_demand">Seasonal demand</option>
+									<option value="industry_debate">Industry debate</option>
+								</select>
+							</label>
+						</div>
+
+						<div class="bdlp-generation-section" data-calendar-batch-options>
+							<h4>Posting Days</h4>
+							<div class="bdlp-weekday-picker">
+								{[
+									["1", "Mon"],
+									["2", "Tue"],
+									["3", "Wed"],
+									["4", "Thu"],
+									["5", "Fri"],
+									["6", "Sat"],
+									["7", "Sun"],
+								].map(([value, label]) => (
+									<label>
+										<input type="checkbox" name="weekdays" value={value} checked={["1", "2", "3", "4", "5"].includes(value)} />
+										<span>{label}</span>
+									</label>
+								))}
+							</div>
+						</div>
+						<div class="bdlp-generation-section" data-calendar-batch-options>
+							<h4>Fresh News Signals</h4>
+							<p class="bdlp-card-copy">
+								Latest scan: {snapshot.news_scan ? `${snapshot.news_scan.status}, ${snapshot.news_scan.items_found} item(s)` : "not run yet"}.
+							</p>
+						</div>
+
+						<label class="bdlp-lead-console-field">
+							<span>Content Direction</span>
+							<textarea name="generation_notes" rows="5" placeholder="Tell Kimi what this batch should focus on, avoid, or emphasize."></textarea>
+						</label>
+
+						<div class="bdlp-generation-actions">
+							<div>
+								<strong>{settings.configured ? `Kimi ready: ${settings.model}` : "Local fallback active"}</strong>
+								<p>
+									{settings.configured
+										? "Live Kimi is enabled."
+										: "Local grounded output will be saved until Kimi is configured."}
+								</p>
+							</div>
+							<button type="submit" class="button button-primary" data-kimi-generation-submit disabled={!contextReadiness.ready}>
+								{contextReadiness.ready ? "Generate And Save" : "Complete Context To Unlock"}
+							</button>
+						</div>
+						<p class="bdlp-card-copy" data-kimi-generation-status aria-live="polite"></p>
+					</form>
+				</section>
+
+				<aside class="bdlp-workspace-panel bdlp-kimi-side-panel">
+					<div class="bdlp-section-heading">
+						<h3>Workflow</h3>
+						<p>What happens after you click generate.</p>
+					</div>
+					<div class="bdlp-kimi-context-list">
+						<div><span>1</span><strong>Read context.</strong></div>
+						<div><span>2</span><strong>Save job.</strong></div>
+						<div><span>3</span><strong>Store artifacts.</strong></div>
+						<div><span>4</span><strong>Send drafts to review.</strong></div>
+					</div>
+				</aside>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="chat" hidden>
+			<div class="bdlp-kimi-layout">
+				<section class="bdlp-workspace-panel bdlp-kimi-chat-panel" data-kimi-chat>
+					<div class="bdlp-kimi-chat-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">Kimi Chat</p>
+							<h3>{settings.configured ? `Connected to ${settings.fast_model}` : "Local workspace assistant"}</h3>
+						</div>
+						<span class="bdlp-chip">{snapshot.quality.score}% context</span>
+					</div>
+
+					<div class="bdlp-kimi-thread" data-kimi-thread aria-live="polite">
+						<article class="bdlp-kimi-message bdlp-kimi-message--assistant">
+							<div class="bdlp-kimi-avatar">K</div>
+							<div class="bdlp-kimi-bubble">
+								<strong>Kimi</strong>
+								<p>Ask about context, personas, research, calendar content, or the next useful improvement.</p>
+							</div>
+						</article>
+					</div>
+
+					<div class="bdlp-kimi-suggestions" data-kimi-suggestions>
+						<button type="button" data-kimi-prompt="What is the strongest next move based on our current business context?">Next move</button>
+						<button type="button" data-kimi-prompt="Find the biggest gaps in our saved context before we generate more content.">Find gaps</button>
+						<button type="button" data-kimi-prompt="Suggest five content angles that match our personas and brand voice.">Content angles</button>
+						<button type="button" data-kimi-prompt="What should we improve in the latest newsletter before approval?">Newsletter review</button>
+					</div>
+
+					<form class="bdlp-kimi-form" data-kimi-form>
+						<label class="screen-reader-text" for="bdlp-kimi-message">Message Kimi</label>
+						<textarea id="bdlp-kimi-message" rows="3" data-kimi-input placeholder="Ask Kimi anything about this workspace..."></textarea>
+						<div class="bdlp-kimi-form-actions">
+							<p data-kimi-status>
+								{settings.configured
+									? "Kimi receives the current workspace snapshot."
+									: "Using local fallback responses."}
+							</p>
+							<button type="submit" class="button button-primary">Send</button>
+						</div>
+					</form>
+				</section>
+
+				<aside class="bdlp-workspace-panel bdlp-kimi-side-panel">
+					<div class="bdlp-section-heading">
+						<h3>Context Snapshot</h3>
+						<p>Live grounding signal.</p>
+					</div>
+					<div class="bdlp-kimi-context-list">
+						<div><span>Business</span><strong>{snapshot.profile.business_name || "Not set"}</strong></div>
+						<div><span>Industry</span><strong>{snapshot.profile.industry || "Not set"}</strong></div>
+						<div><span>Website</span><strong>{snapshot.website_context ? "Scanned" : "Missing"}</strong></div>
+						<div><span>Personas</span><strong>{snapshot.personas.length}</strong></div>
+						<div><span>Research Sections</span><strong>{snapshot.latest_research.sections}</strong></div>
+						<div><span>Calendar Items</span><strong>{snapshot.calendar_counts.total}</strong></div>
+						<div><span>Blog Drafts</span><strong>{snapshot.calendar_counts.blogs}</strong></div>
+						<div><span>Social Posts</span><strong>{snapshot.calendar_counts.social}</strong></div>
+					</div>
+				</aside>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="context" hidden>
+			<div class="bdlp-kimi-context-dashboard">
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>Context Summary</h3>
+						<p>Edit source pages to change this.</p>
+					</div>
+					<section class="bdlp-kimi-context-summary">
+						<p class="bdlp-agent-eyebrow">Combined Kimi Context</p>
+						<h3>{snapshot.quality.score}% {snapshot.quality.level}</h3>
+						<p>{snapshot.context_summary}</p>
+					</section>
+					<div class="bdlp-kimi-context-source-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">AI Source Priority Settings</p>
+							<p>Set source weight.</p>
+						</div>
+					</div>
+					<form class="bdlp-context-priority-form bdlp-kimi-priority-form" data-context-priority-form>
+						<div class="bdlp-context-priority-grid">
+							{priorityControls.map((control) => (
+								<label class="bdlp-context-priority-card">
+									<span>{control.label}</span>
+									<small>{control.description}</small>
+									<input
+										type="range"
+										name={control.key}
+										value={snapshot.context_settings[control.key]}
+										min="0"
+										max="100"
+										step="5"
+										data-context-priority-input
+									/>
+									<strong data-context-priority-value={control.key}>{snapshot.context_settings[control.key]}</strong>
+								</label>
+							))}
+						</div>
+						<div class="bdlp-lead-console-actions">
+							<button type="submit" class="button button-primary">Save Source Priorities</button>
+							<p class="bdlp-card-copy" data-context-priority-status aria-live="polite"></p>
+						</div>
+					</form>
+
+					<div class="bdlp-kimi-context-source-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">Business Context Snapshot</p>
+							<p>Source: Business Context.</p>
+						</div>
+						<a class="button" href="/business-overview/">Edit Source</a>
+					</div>
+					<div class="bdlp-kimi-context-card-grid">
+						{renderContextCards(snapshot.business_cards).map((card) => (
+							<article class="bdlp-kimi-context-card">
+								<span>{card.label}</span>
+								{card.title && <strong>{card.title}</strong>}
+								{card.items && card.items.length > 0 ? (
+									<ul>{card.items.map((item) => <li>{item}</li>)}</ul>
+								) : (
+									<p>{card.value || "Not captured yet."}</p>
+								)}
+							</article>
+						))}
+					</div>
+
+					<div class="bdlp-kimi-context-source-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">Business Context Documents</p>
+							<p>Uploaded files attached on Business Context.</p>
+						</div>
+						<a class="button" href="/business-overview/?bdlp_tab=context-files">Manage Files</a>
+					</div>
+					<div class="bdlp-kimi-context-card-grid">
+						{renderContextCards(snapshot.business_attachment_cards).map((card) => (
+							<article class="bdlp-kimi-context-card">
+								<span>{card.label}</span>
+								{card.title && <strong>{card.title}</strong>}
+								{card.items && card.items.length > 0 ? (
+									<ul>{card.items.map((item) => <li>{item}</li>)}</ul>
+								) : (
+									<p>{card.value || "No attachments yet."}</p>
+								)}
+							</article>
+						))}
+					</div>
+
+					<div class="bdlp-kimi-context-source-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">Website Context Snapshot</p>
+							<p>Source page: Persona Builder / Website Context.</p>
+						</div>
+						<a class="button" href="/persona-builder/website-context/">Open Source</a>
+					</div>
+					<div class="bdlp-kimi-context-card-grid">
+						{renderContextCards(snapshot.website_cards).map((card) => (
+							<article class="bdlp-kimi-context-card">
+								<span>{card.label}</span>
+								{card.title && <strong>{card.title}</strong>}
+								{card.items && card.items.length > 0 ? (
+									<ul>{card.items.map((item) => <li>{item}</li>)}</ul>
+								) : (
+									<p>{card.value || "No saved website context yet."}</p>
+								)}
+							</article>
+						))}
+					</div>
+
+					<div class="bdlp-kimi-context-source-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">SEO Content Map Snapshot</p>
+							<p>Source page: SEO Content Map. Used heavily for blog generation and page planning.</p>
+						</div>
+						<a class="button" href="/seo-content-map/">Open SEO Map</a>
+					</div>
+					<div class="bdlp-kimi-context-card-grid">
+						{renderContextCards(snapshot.seo_cards).map((card) => (
+							<article class="bdlp-kimi-context-card">
+								<span>{card.label}</span>
+								{card.title && <strong>{card.title}</strong>}
+								{card.items && card.items.length > 0 ? (
+									<ul>{card.items.map((item) => <li>{item}</li>)}</ul>
+								) : (
+									<p>{card.value || "No SEO map generated yet."}</p>
+								)}
+							</article>
+						))}
+					</div>
+
+					<div class="bdlp-kimi-context-source-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">Research Snapshot</p>
+							<p>Source page: Business Info Scraper.</p>
+						</div>
+						<a class="button" href="/business-info-scraper/">Open Source</a>
+					</div>
+					<div class="bdlp-kimi-context-card-grid">
+						{renderContextCards(snapshot.research_cards).map((card) => (
+							<article class="bdlp-kimi-context-card">
+								<span>{card.label}</span>
+								{card.title && <strong>{card.title}</strong>}
+								{card.items && card.items.length > 0 ? (
+									<ul>{card.items.map((item) => <li>{item}</li>)}</ul>
+								) : (
+									<p>{card.value || "No saved research yet."}</p>
+								)}
+							</article>
+						))}
+					</div>
+
+					<div class="bdlp-kimi-context-source-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">Persona Snapshot</p>
+							<p>Source page: Persona Builder.</p>
+						</div>
+						<a class="button" href="/persona-builder/">Edit Source</a>
+					</div>
+					<div class="bdlp-kimi-context-card-grid">
+						{renderContextCards(snapshot.persona_cards).map((card) => (
+							<article class="bdlp-kimi-context-card">
+								<span>{card.label}</span>
+								{card.title && <strong>{card.title}</strong>}
+								{card.items && card.items.length > 0 ? (
+									<ul>{card.items.map((item) => <li>{item}</li>)}</ul>
+								) : (
+									<p>{card.value || "No saved personas yet."}</p>
+								)}
+							</article>
+						))}
+					</div>
+
+					<div class="bdlp-kimi-context-source-head">
+						<div>
+							<p class="bdlp-agent-eyebrow">Newsletter And Calendar Snapshot</p>
+							<p>Source pages: Newsletter Builder and Content Calendar.</p>
+						</div>
+						<a class="button" href="/content-calendar/">Open Calendar</a>
+					</div>
+					<div class="bdlp-kimi-context-card-grid">
+						{renderContextCards(snapshot.calendar_cards).map((card) => (
+							<article class="bdlp-kimi-context-card">
+								<span>{card.label}</span>
+								{card.title && <strong>{card.title}</strong>}
+								{card.value && <p>{card.value}</p>}
+								{card.items && card.items.length > 0 && <ul>{card.items.map((item) => <li>{item}</li>)}</ul>}
+							</article>
+						))}
+					</div>
+				</section>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="jobs" hidden>
+			<div class="bdlp-panel-layout">
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>Saved Kimi Jobs</h3>
+						<p>Each run is stored in SQLite, including the prompt snapshot, output method, and saved artifact count.</p>
+					</div>
+					{jobs.length === 0 ? (
+						<div class="bdlp-empty-state">
+							<p class="bdlp-panel-copy">No Kimi jobs have been saved yet.</p>
+						</div>
+					) : (
+						<div class="bdlp-lead-results-grid">
+							{jobs.map((job) => (
+								<article class:list={["bdlp-lead-result-card", { "is-selected": job.id === selectedJob?.id }]}>
+									<div class="bdlp-channel-card-top">
+										<h3>{job.title}</h3>
+										<span class="bdlp-chip">{statusLabels[job.status]}</span>
+									</div>
+									<p class="bdlp-empty-copy">{kindLabels[job.kind]} - {job.stage}</p>
+									<p class="bdlp-empty-copy">{job.output?.method || "Queued in SQLite."}</p>
+									<p class="bdlp-empty-copy">Artifacts: {job.output?.artifacts_saved ?? 0} | Newsletters: {job.output?.newsletter_drafts_saved ?? 0} | Blogs: {job.output?.blog_drafts_saved ?? 0} | Social: {job.output?.content_items_saved ?? 0}</p>
+									<a class="button" href={`/kimi-workspace/?bdlp_tab=jobs&job=${job.id}`}>Inspect</a>
+								</article>
+							))}
+						</div>
+					)}
+				</section>
+
+				<aside class="bdlp-workspace-panel bdlp-kimi-side-panel">
+					<div class="bdlp-section-heading">
+						<h3>Latest Output</h3>
+						<p>{selectedJob ? selectedJob.title : "No selected job yet."}</p>
+					</div>
+					{selectedJob?.output ? (
+						<div class="bdlp-kimi-context-list">
+							<div><span>Method</span><strong>{selectedJob.output.method}</strong></div>
+							<div><span>Artifacts</span><strong>{selectedJob.output.artifacts_saved}</strong></div>
+							<div><span>Newsletter Drafts</span><strong>{selectedJob.output.newsletter_drafts_saved}</strong></div>
+							<div><span>Blog Drafts</span><strong>{selectedJob.output.blog_drafts_saved ?? 0}</strong></div>
+							<div><span>Social Items</span><strong>{selectedJob.output.content_items_saved ?? 0}</strong></div>
+							<div><span>Model</span><strong>{selectedJob.model}</strong></div>
+						</div>
+					) : (
+						<p class="bdlp-card-copy">Run a Kimi job to save the first output.</p>
+					)}
+				</aside>
+			</div>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Saved Artifacts</h3>
+					<p>Artifacts are the reusable pieces downstream Astro pages can consume next.</p>
+				</div>
+				{artifacts.length === 0 ? (
+					<div class="bdlp-empty-state">
+						<p class="bdlp-panel-copy">No Kimi artifacts saved yet.</p>
+					</div>
+				) : (
+					<div class="bdlp-lead-results-grid">
+						{artifacts.map((artifact) => {
+							const sources = artifactSources(artifact);
+							return (
+							<article class={`bdlp-lead-result-card ${artifact.channel ? `bdlp-calendar-channel--${artifact.channel}` : ""}`}>
+								<div class="bdlp-channel-card-top">
+									<h3>{artifact.title}</h3>
+									<span class="bdlp-chip">{artifact.type.replace(/_/g, " ")}</span>
+								</div>
+								<p class="bdlp-empty-copy">
+									{artifact.channel ? `${artifact.channel} - ` : ""}{artifact.status || "saved"}{artifact.scheduled_at ? ` - ${artifact.scheduled_at}` : ""}
+								</p>
+								<p class="bdlp-empty-copy">{previewText(artifact.body)}</p>
+								{(artifactMeta(artifact, "quality_score") || artifactMeta(artifact, "hook") || artifactMeta(artifact, "uniqueness_status") || artifactMeta(artifact, "human_voice_score")) && (
+									<div class="bdlp-content-package-meta">
+										{artifactMeta(artifact, "quality_score") && <span>Quality {artifactMeta(artifact, "quality_score")}/100</span>}
+										{artifactMeta(artifact, "publish_readiness_score") && <span>Publish readiness {artifactMeta(artifact, "publish_readiness_score")}/100</span>}
+										{artifactMeta(artifact, "human_voice_score") && <span>Voice {artifactMeta(artifact, "human_voice_score")}/100</span>}
+										{artifactMeta(artifact, "trend_angle_label") && <span>{artifactMeta(artifact, "trend_angle_label")}</span>}
+										{artifactMeta(artifact, "uniqueness_status") && <span>Uniqueness {artifactMeta(artifact, "uniqueness_status")} {artifactMeta(artifact, "uniqueness_score") ? `${artifactMeta(artifact, "uniqueness_score")}%` : ""}</span>}
+										{artifactMeta(artifact, "source_claim_check_status") && <span>Source check {artifactMeta(artifact, "source_claim_check_status")}</span>}
+										{artifactMeta(artifact, "visual_type") && <span>{artifactMeta(artifact, "visual_type")}</span>}
+										{artifactMeta(artifact, "hook") && <span>{artifactMeta(artifact, "hook")}</span>}
+									</div>
+								)}
+								{artifactMeta(artifact, "uniqueness_note") && (
+									<div class="bdlp-content-package-meta">
+										<span>{artifactMeta(artifact, "uniqueness_note")}</span>
+									</div>
+								)}
+								{artifactMeta(artifact, "warnings") && artifactMeta(artifact, "warnings") !== "None" && (
+									<div class="bdlp-content-package-meta">
+										<span>Warnings: {artifactMeta(artifact, "warnings")}</span>
+									</div>
+								)}
+								{artifactMeta(artifact, "source_claim_check_summary") && (
+									<details class="bdlp-content-package-prompts">
+										<summary>Source claim check</summary>
+										<p>{artifactMeta(artifact, "source_claim_check_summary")}</p>
+										{artifactMetaList(artifact, "source_claim_triggers").length > 0 && (
+											<>
+												<strong>Triggers</strong>
+												<pre>{artifactMetaList(artifact, "source_claim_triggers").join("\n")}</pre>
+											</>
+										)}
+										{artifactMetaList(artifact, "source_claim_public_urls").length > 0 && (
+											<>
+												<strong>Public source URLs</strong>
+												<pre>{artifactMetaList(artifact, "source_claim_public_urls").join("\n")}</pre>
+											</>
+										)}
+									</details>
+								)}
+								{artifactMeta(artifact, "human_voice_summary") && (
+									<details class="bdlp-content-package-prompts">
+										<summary>Human voice check</summary>
+										<p>{artifactMeta(artifact, "human_voice_summary")}</p>
+										{artifactMeta(artifact, "human_voice_warnings") && artifactMeta(artifact, "human_voice_warnings") !== "None" && <pre>{artifactMeta(artifact, "human_voice_warnings")}</pre>}
+									</details>
+								)}
+								{sources.length > 0 && (
+									<details class="bdlp-content-package-prompts">
+										<summary>Source references</summary>
+										{sources.map((source) => (
+											<p><strong>{source.title}</strong><br />{source.type} from {source.origin_label || sourceReferenceOriginLabel(source.origin)}{source.source_date ? ` - ${source.source_date}` : ""}<br />{source.used_for ? `Used for: ${source.used_for}` : ""}<br /><a href={source.url} target="_blank" rel="noreferrer">{source.url}</a></p>
+										))}
+									</details>
+								)}
+								{(artifactMeta(artifact, "image_prompt") || artifactMeta(artifact, "video_prompt") || artifactMeta(artifact, "visual_strategy")) && (
+									<details class="bdlp-content-package-prompts">
+										<summary>Image strategy and prompts</summary>
+										{artifactMeta(artifact, "why_it_works") && <p>{artifactMeta(artifact, "why_it_works")}</p>}
+										{artifactMeta(artifact, "visual_strategy") && (
+											<>
+												<strong>Visual strategy</strong>
+												<pre>{artifactMeta(artifact, "visual_strategy")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "image_prompt") && (
+											<>
+												<strong>Image prompt</strong>
+												<pre>{artifactMeta(artifact, "image_prompt")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "image_negative_prompt") && (
+											<>
+												<strong>Negative prompt</strong>
+												<pre>{artifactMeta(artifact, "image_negative_prompt")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "video_prompt") && (
+											<>
+												<strong>Video prompt</strong>
+												<pre>{artifactMeta(artifact, "video_prompt")}</pre>
+											</>
+										)}
+									</details>
+								)}
+								{artifactHasAny(artifact, ["blog_pipeline", "blog_brief", "blog_outline", "evidence_check", "seo_title", "final_approval"]) && (
+									<details class="bdlp-content-package-prompts">
+										<summary>Blog refinement pipeline</summary>
+										{artifactMeta(artifact, "blog_pipeline") && <p>{artifactMeta(artifact, "blog_pipeline")}</p>}
+										{artifactMeta(artifact, "blog_pipeline_stages") && (
+											<>
+												<strong>Stages</strong>
+												<pre>{artifactMeta(artifact, "blog_pipeline_stages")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "seo_title") && (
+											<>
+												<strong>SEO title</strong>
+												<pre>{artifactMeta(artifact, "seo_title")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "meta_description") && (
+											<>
+												<strong>Meta description</strong>
+												<pre>{artifactMeta(artifact, "meta_description")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "slug") && (
+											<>
+												<strong>Slug</strong>
+												<pre>{artifactMeta(artifact, "slug")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "natural_keywords") && (
+											<>
+												<strong>Natural keywords</strong>
+												<pre>{artifactMeta(artifact, "natural_keywords")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "excerpt") && (
+											<>
+												<strong>Excerpt</strong>
+												<pre>{artifactMeta(artifact, "excerpt")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "blog_brief") && (
+											<>
+												<strong>Brief</strong>
+												<pre>{artifactMeta(artifact, "blog_brief")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "blog_outline") && (
+											<>
+												<strong>Outline</strong>
+												<pre>{artifactMeta(artifact, "blog_outline")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "evidence_check") && (
+											<>
+												<strong>Evidence check</strong>
+												<pre>{artifactMeta(artifact, "evidence_check")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "copywriting_pass") && (
+											<>
+												<strong>Copywriting pass</strong>
+												<pre>{artifactMeta(artifact, "copywriting_pass")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "faq_block") && (
+											<>
+												<strong>FAQ block</strong>
+												<pre>{artifactMeta(artifact, "faq_block")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "internal_link_suggestions") && (
+											<>
+												<strong>Internal link suggestions</strong>
+												<pre>{artifactMeta(artifact, "internal_link_suggestions")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "brand_voice_pass") && (
+											<>
+												<strong>Brand voice pass</strong>
+												<pre>{artifactMeta(artifact, "brand_voice_pass")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "readability_pass") && (
+											<>
+												<strong>Readability pass</strong>
+												<pre>{artifactMeta(artifact, "readability_pass")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "image_prompt_pass") && (
+											<>
+												<strong>Image prompt pass</strong>
+												<pre>{artifactMeta(artifact, "image_prompt_pass")}</pre>
+											</>
+										)}
+										{artifactMeta(artifact, "final_approval") && (
+											<>
+												<strong>Final approval</strong>
+												<pre>{artifactMeta(artifact, "final_approval")}</pre>
+											</>
+										)}
+									</details>
+								)}
+								{artifactHasAny(artifact, ["newsletter_draft_id", "blog_draft_id", "content_item_id"]) && (
+									<a class="button" href="/content-calendar/">Open Calendar Draft</a>
+								)}
+							</article>
+							);
+						})}
+					</div>
+				)}
+			</section>
+		</section>
+	</div>
+
+	<script>
+		const generationForm = document.querySelector("[data-kimi-generation-form]");
+		const generationStatus = document.querySelector("[data-kimi-generation-status]");
+		const generationSubmit = document.querySelector("[data-kimi-generation-submit]");
+		const kindSelect = document.querySelector("[data-kimi-kind]");
+		const calendarOptions = document.querySelectorAll("[data-calendar-batch-options]");
+		const newsletterTarget = document.querySelector("[data-newsletter-target-field]");
+		const chatRoot = document.querySelector("[data-kimi-chat]");
+		const chatForm = chatRoot?.querySelector("[data-kimi-form]");
+		const chatInput = chatRoot?.querySelector("[data-kimi-input]");
+		const chatThread = chatRoot?.querySelector("[data-kimi-thread]");
+		const chatStatus = chatRoot?.querySelector("[data-kimi-status]");
+		const priorityForm = document.querySelector("[data-context-priority-form]");
+		const priorityStatus = document.querySelector("[data-context-priority-status]");
+		const generationModal = document.querySelector("[data-kimi-generation-modal]");
+		const chatModal = document.querySelector("[data-kimi-chat-modal]");
+		let chatHistory = [];
+
+		function setGenerationStatus(message) {
+			if (generationStatus) generationStatus.textContent = message;
+		}
+
+		function showGenerationModal() {
+			generationModal?.removeAttribute("hidden");
+		}
+
+		function hideGenerationModal() {
+			generationModal?.setAttribute("hidden", "");
+		}
+
+		function showChatModal() {
+			chatModal?.removeAttribute("hidden");
+		}
+
+		function hideChatModal() {
+			chatModal?.setAttribute("hidden", "");
+		}
+
+		function setChatStatus(message) {
+			if (chatStatus) chatStatus.textContent = message;
+		}
+
+		function escapeHtml(value) {
+			return String(value || "")
+				.replace(/&/g, "&amp;")
+				.replace(/</g, "&lt;")
+				.replace(/>/g, "&gt;")
+				.replace(/"/g, "&quot;")
+				.replace(/'/g, "&#039;");
+		}
+
+		function appendChatMessage(role, content) {
+			if (!chatThread) return;
+			const isUser = role === "user";
+			const article = document.createElement("article");
+			article.className = `bdlp-kimi-message bdlp-kimi-message--${isUser ? "user" : "assistant"}`;
+			article.innerHTML = `
+				<div class="bdlp-kimi-avatar">${isUser ? "Y" : "K"}</div>
+				<div class="bdlp-kimi-bubble"><strong>${isUser ? "You" : "Kimi"}</strong><p>${escapeHtml(content).replace(/\n/g, "<br>")}</p></div>
+			`;
+			chatThread.appendChild(article);
+			chatThread.scrollTop = chatThread.scrollHeight;
+		}
+
+		function formPayload(form) {
+			const data = new FormData(form);
+			const payload = Object.fromEntries(data.entries());
+			payload.channels = data.getAll("channels");
+			payload.weekdays = data.getAll("weekdays");
+			return payload;
+		}
+
+		function syncGeneratorMode() {
+			const kind = kindSelect instanceof HTMLSelectElement ? kindSelect.value : "calendar_batch";
+			calendarOptions.forEach((section) => {
+				section.toggleAttribute("hidden", kind !== "calendar_batch");
+			});
+			if (newsletterTarget) {
+				newsletterTarget.toggleAttribute("hidden", kind !== "newsletter_improvement");
+			}
+		}
+
+		kindSelect?.addEventListener("change", syncGeneratorMode);
+		syncGeneratorMode();
+
+		document.querySelectorAll("[data-context-priority-input]").forEach((input) => {
+			input.addEventListener("input", () => {
+				if (!(input instanceof HTMLInputElement)) return;
+				const label = document.querySelector(`[data-context-priority-value="${input.name}"]`);
+				if (label) label.textContent = input.value;
+			});
+		});
+
+		priorityForm?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(priorityForm instanceof HTMLFormElement)) return;
+			const data = Object.fromEntries(new FormData(priorityForm).entries());
+			if (priorityStatus) priorityStatus.textContent = "Saving source priorities...";
+
+			try {
+				const response = await fetch("/api/context-priority", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(data),
+				});
+				const payload = await response.json();
+				if (!response.ok || !payload.ok) {
+					throw new Error(payload.message || "Context priority settings could not be saved.");
+				}
+				if (priorityStatus) priorityStatus.textContent = "Source priorities saved.";
+			} catch (error) {
+				if (priorityStatus) {
+					priorityStatus.textContent =
+						error instanceof Error ? error.message : "Context priority settings could not be saved.";
+				}
+			}
+		});
+
+		async function createAndRunJob(payload) {
+			const createResponse = await fetch("/api/kimi/jobs", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+			});
+			const created = await createResponse.json();
+			if (!createResponse.ok || !created.ok) throw new Error(created.message || "Could not create Kimi job.");
+
+			const runResponse = await fetch(`/api/kimi/jobs/${encodeURIComponent(created.job.id)}/run`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: "{}",
+			});
+			const ran = await runResponse.json();
+			if (!runResponse.ok || !ran.ok) throw new Error(ran.message || "Could not run Kimi job.");
+			return ran.job;
+		}
+
+		generationForm?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(generationForm instanceof HTMLFormElement)) return;
+			if (generationForm.getAttribute("data-context-ready") !== "1") {
+				setGenerationStatus("Complete the five-step AI Context Profile to at least 80% before generating content.");
+				return;
+			}
+			const payload = formPayload(generationForm);
+			if (Array.isArray(payload.channels) && payload.kind === "calendar_batch" && payload.channels.length === 0) {
+				setGenerationStatus("Choose at least one channel first.");
+				return;
+			}
+			if (Array.isArray(payload.weekdays) && payload.kind === "calendar_batch" && payload.weekdays.length === 0) {
+				setGenerationStatus("Choose at least one posting day first.");
+				return;
+			}
+
+			if (generationSubmit instanceof HTMLButtonElement) {
+				generationSubmit.disabled = true;
+				generationSubmit.textContent = "Generating...";
+			}
+			setGenerationStatus("AI is generating draft content. Please do not click away while this is running.");
+			showGenerationModal();
+
+			try {
+				const job = await createAndRunJob(payload);
+				const count = job.output?.artifacts_saved || 0;
+				window.bdlpNavigateStable(`/kimi-workspace/?bdlp_tab=jobs&job=${encodeURIComponent(job.id)}&generated_content=${encodeURIComponent(count)}`);
+			} catch (error) {
+				hideGenerationModal();
+				setGenerationStatus(error instanceof Error ? error.message : "Kimi generation failed.");
+				if (generationSubmit instanceof HTMLButtonElement) {
+					generationSubmit.disabled = false;
+					generationSubmit.textContent = "Generate And Save";
+				}
+			}
+		});
+
+		chatForm?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(chatInput instanceof HTMLTextAreaElement)) return;
+			const message = chatInput.value.trim();
+			if (!message) return;
+
+			appendChatMessage("user", message);
+			chatHistory.push({ role: "user", content: message });
+			chatInput.value = "";
+			chatInput.disabled = true;
+			setChatStatus("Reading Astro workspace context. Please do not click away while this is running.");
+			showChatModal();
+
+			try {
+				const job = await createAndRunJob({
+					kind: "chat",
+					message,
+					history: chatHistory.slice(-8),
+				});
+				const reply = job.output?.text || "Kimi saved a response, but no text was returned.";
+				appendChatMessage("assistant", reply);
+				chatHistory.push({ role: "assistant", content: reply });
+				chatHistory = chatHistory.slice(-10);
+				setChatStatus(job.output?.method || "Kimi response saved.");
+			} catch (error) {
+				const messageText = error instanceof Error ? error.message : "Kimi could not respond right now.";
+				appendChatMessage("assistant", messageText);
+				setChatStatus(messageText);
+			} finally {
+				hideChatModal();
+				chatInput.disabled = false;
+				chatInput.focus();
+			}
+		});
+
+		chatInput?.addEventListener("keydown", (event) => {
+			if (event.key === "Enter" && !event.shiftKey) {
+				event.preventDefault();
+				chatForm?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+			}
+		});
+
+		document.querySelectorAll("[data-kimi-prompt]").forEach((button) => {
+			button.addEventListener("click", () => {
+				if (chatInput instanceof HTMLTextAreaElement) {
+					chatInput.value = button.getAttribute("data-kimi-prompt") || "";
+					chatInput.focus();
+				}
+			});
+		});
+	</script>
+</AppShell>

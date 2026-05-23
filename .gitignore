@@ -1,0 +1,38 @@
+# build output
+dist/
+public/uploads/
+data/
+ai-video-worker/
+.wordpress-sandbox/
+.codex*/
+.codex-*
+# generated types
+.astro/
+
+# dependencies
+node_modules/
+tools/n8n-master/
+tools/node-v*/
+tools/__pycache__/
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+*.err
+*.out
+
+
+# environment variables
+.env
+.env.local
+.env.production
+n8n-local/data/
+
+# macOS-specific files
+.DS_Store
+
+# jetbrains setting folder
+.idea/

@@ -1,0 +1,75 @@
+---
+import { textToPoints } from "../data/bdlp";
+import type { Persona } from "../server/persona-db";
+
+type Props = {
+	persona: Persona;
+	active?: boolean;
+};
+
+const { persona, active = false } = Astro.props;
+const accent = persona.avatar_tone || "#179a55";
+const cards = [
+	{ title: "Bio", text: persona.bio },
+	{ title: "Goals", points: textToPoints(persona.goals) },
+	{ title: "Pain Points", points: textToPoints(persona.pain_points) },
+	{ title: "Channels", points: textToPoints(persona.channels) },
+	{ title: "Traits", points: textToPoints(persona.personality) },
+	{ title: "Tools", points: textToPoints(persona.tools) },
+	{ title: "Decision Factors", points: textToPoints(persona.decision_factors) },
+	{ title: "Success Looks Like", points: textToPoints(persona.success_definition) },
+];
+---
+
+<article
+	class:list={["bdlp-persona-board", { "is-active": active }]}
+	data-persona-id={persona.id}
+	data-persona-name={persona.name}
+	data-persona-accent={accent}
+>
+	<div class="bdlp-persona-board-head" style={`--bdlp-persona-accent: ${accent};`}>
+		<div class="bdlp-persona-avatar">
+			<span>{(persona.name || "P").slice(0, 1).toUpperCase()}</span>
+		</div>
+		<div class="bdlp-persona-head-copy">
+			<p class="bdlp-agent-eyebrow">User Persona</p>
+			<h2>{persona.name || "Untitled Persona"}</h2>
+			<p class="bdlp-panel-copy">{persona.role || "Role still needed"}</p>
+			<div class="bdlp-tag-row">
+				<span class="bdlp-tag">{persona.age_range || "Age range"}</span>
+				<span class="bdlp-tag">{persona.location || "Location"}</span>
+				<span class="bdlp-tag">{persona.company_context || "Context"}</span>
+			</div>
+		</div>
+	</div>
+
+	<div class="bdlp-persona-quote">
+		&quot;{persona.quote || "Add a quote to humanize this persona."}&quot;
+	</div>
+
+	<div class="bdlp-persona-grid">
+		{cards.map((card) => (
+			<section class="bdlp-persona-card">
+				<h3>{card.title}</h3>
+				{card.points ? (
+					card.points.length > 0 ? (
+						<ul class="bdlp-detail-list">
+							{card.points.map((point) => <li>{point}</li>)}
+						</ul>
+					) : (
+						<p class="bdlp-panel-copy">No notes saved yet.</p>
+					)
+				) : (
+					<p class="bdlp-panel-copy">{card.text || "A short bio will make this persona feel more believable."}</p>
+				)}
+			</section>
+		))}
+	</div>
+
+	<div class="bdlp-persona-board-actions">
+		<a class="bdlp-link-button bdlp-link-button--secondary" href={`/persona-builder/?persona_id=${encodeURIComponent(persona.id)}&bdlp_tab=builder`}>
+			Edit Persona
+		</a>
+		<button type="button" class="button-link-delete" data-delete-persona={persona.id}>Delete Persona</button>
+	</div>
+</article>

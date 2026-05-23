@@ -1,0 +1,17 @@
+{
+  "name": "bdlp-client",
+  "private": true,
+  "description": "Local tooling for the BDLP Astro client app.",
+  "scripts": {
+    "astro:dev": "cd astro-bdlp && ..\\tools\\npm.cmd run dev",
+    "astro:build": "cd astro-bdlp && ..\\tools\\npm.cmd run build",
+    "astro:start": "cd astro-bdlp && ..\\tools\\npm.cmd run start",
+    "node:version": "tools\\node.cmd --version",
+    "npm:version": "tools\\npm.cmd --version",
+    "worker:research": "tools\\node.cmd tools\\research-worker\\server.js",
+    "n8n:start": "tools\\n8n-start.cmd",
+    "n8n:stop": "tools\\n8n-stop.cmd",
+    "n8n:logs": "tools\\n8n-logs.cmd",
+    "n8n:source-info": "tools\\node.cmd tools\\n8n-source-info.js"
+  }
+}

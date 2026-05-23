@@ -1,0 +1,670 @@
+---
+import PersonaBoard from "../components/PersonaBoard.astro";
+import PersonaField from "../components/PersonaField.astro";
+import SupportCard from "../components/SupportCard.astro";
+import TabButton from "../components/TabButton.astro";
+import { textToPoints } from "../data/bdlp";
+import AppShell from "../layouts/AppShell.astro";
+import { getBusinessProfile } from "../server/business-profile-db";
+import { getLatestResearchJob } from "../server/research-db";
+import { getLatestWebsiteContext } from "../server/website-context-db";
+import {
+	generatePersonaDraft,
+	getPersonas,
+	personaDraftVariants,
+	type Persona,
+} from "../server/persona-db";
+
+type FieldConfig = {
+	name: keyof Persona;
+	label: string;
+	description: string;
+	type?: "text" | "textarea" | "color" | "hidden";
+	rows?: number;
+};
+
+const profile = getBusinessProfile();
+const personas = getPersonas();
+const selectedId = Astro.url.searchParams.get("persona_id") || "";
+const draftVariant = Astro.url.searchParams.get("persona_draft") || "primary-buyer";
+const latestJob = getLatestResearchJob();
+const latestBrief = latestJob?.brief ?? null;
+const websiteContext = getLatestWebsiteContext();
+const selectedPersona = personas.find((persona) => persona.id === selectedId) || personas[0] || null;
+const editingPersona = selectedId ? personas.find((persona) => persona.id === selectedId) || null : null;
+const formValues = editingPersona || generatePersonaDraft(draftVariant);
+const businessName = profile.business_name || "your business";
+const industry = profile.industry || "your market";
+const region = profile.target_region || "your target region";
+const researchReady = Boolean(latestBrief);
+const variantEntries = Object.entries(personaDraftVariants);
+
+const identityFields: FieldConfig[] = [
+	{ name: "name", label: "Persona Name", description: "Give the persona a memorable human name." },
+	{ name: "role", label: "Role / Title", description: "Their role in the company or buying process." },
+	{ name: "age_range", label: "Age Range", description: "Use a realistic bracket rather than an exact age if that helps." },
+	{ name: "location", label: "Location", description: "City, region, or environment they operate in." },
+	{
+		name: "company_context",
+		label: "Company Context",
+		description: "Company size, team setup, or industry context.",
+	},
+	{ name: "avatar_tone", label: "Persona Accent Tone", description: "", type: "color" },
+];
+
+const mindsetFields: FieldConfig[] = [
+	{ name: "quote", label: "Quote", description: "A sentence this persona might realistically say out loud." },
+	{
+		name: "goals",
+		label: "Goals",
+		description: "List the outcomes they care about, one per line or comma-separated.",
+		type: "textarea",
+	},
+	{
+		name: "pain_points",
+		label: "Pain Points",
+		description: "What frustrates them, slows them down, or creates risk?",
+		type: "textarea",
+	},
+	{
+		name: "motivations",
+		label: "Motivations",
+		description: "What pushes them to act, change, or buy?",
+		type: "textarea",
+	},
+];
+
+const behaviorFields: FieldConfig[] = [
+	{
+		name: "behaviors",
+		label: "Behaviors",
+		description: "How do they research, compare, and make sense of solutions?",
+		type: "textarea",
+	},
+	{
+		name: "channels",
+		label: "Preferred Channels",
+		description: "Where do they discover information or respond best?",
+		type: "textarea",
+	},
+	{
+		name: "tools",
+		label: "Tools / Tech",
+		description: "What tools, systems, or platforms shape their routine?",
+		type: "textarea",
+	},
+	{
+		name: "personality",
+		label: "Personality Traits",
+		description: "Describe their temperament, working style, or preferences.",
+		type: "textarea",
+	},
+];
+
+const decisionFields: FieldConfig[] = [
+	{
+		name: "decision_factors",
+		label: "Decision Factors",
+		description: "What makes them trust one option over another?",
+		type: "textarea",
+	},
+	{
+		name: "success_definition",
+		label: "Success Definition",
+		description: "How would they describe a successful result in their own words?",
+		type: "textarea",
+	},
+];
+---
+
+<AppShell
+	active="persona-builder"
+	eyebrow="Audience Design"
+	title="Persona Builder"
+	intro="Create visual user personas from your ideal client information, save more than one version, and switch between them from a single library dropdown."
+>
+	{Astro.url.searchParams.has("persona_saved") && (
+		<div class="bdlp-panel">
+			<p class="bdlp-panel-copy">Persona saved successfully.</p>
+		</div>
+	)}
+
+	{Astro.url.searchParams.has("persona_deleted") && (
+		<div class="bdlp-panel">
+			<p class="bdlp-panel-copy">Persona deleted.</p>
+		</div>
+	)}
+
+	<div class="bdlp-tab-shell" data-tab-group data-tab-default="workspace">
+		<div class="bdlp-tab-shell-header">
+			<div>
+				<h2>Persona Builder Page</h2>
+				<p class="bdlp-card-copy">
+					Keep the page summary tucked away, then use smaller workspace tabs for building, reviewing, and interpreting personas.
+				</p>
+			</div>
+			<div class="bdlp-tab-list" role="tablist" aria-label="Persona page tabs">
+				<TabButton tab="summary" label="Summary" description="Context, stats, and why this page matters." />
+				<TabButton tab="workspace" label="Workspace" description="Builder, library, and guidance tabs." active />
+			</div>
+		</div>
+
+		<section class="bdlp-tab-panel" data-tab-panel="summary" hidden>
+			<div class="bdlp-agent-hero">
+				<div>
+					<p class="bdlp-agent-eyebrow">Ideal User Framing</p>
+					<h2>{industry}</h2>
+					<p class="bdlp-agent-intro">
+						Build persona boards for {businessName} in {region} so research, content, and newsletter decisions stay grounded in a believable human profile.
+					</p>
+				</div>
+				<div class="bdlp-stat-grid">
+					<div class="bdlp-stat-card">
+						<span class="bdlp-stat-number">{personas.length}</span>
+						<span class="bdlp-stat-label">Personas Saved</span>
+					</div>
+					<div class="bdlp-stat-card">
+						<span class="bdlp-stat-number">4</span>
+						<span class="bdlp-stat-label">Form Steps</span>
+					</div>
+					<div class="bdlp-stat-card">
+						<span class="bdlp-stat-number">{textToPoints(profile.ideal_customer_profile).length}</span>
+						<span class="bdlp-stat-label">ICP Clues Available</span>
+					</div>
+				</div>
+			</div>
+
+			<section class="bdlp-workspace-panel bdlp-insight-banner">
+				<div class="bdlp-inline-stat-row">
+					<div class="bdlp-inline-stat">
+						<span class="bdlp-inline-stat-label">Why Personas Matter</span>
+						<strong>Shared empathy artifact</strong>
+						<p>A good persona helps messaging, content planning, newsletter topics, and campaign decisions stay human and specific.</p>
+					</div>
+					<div class="bdlp-inline-stat">
+						<span class="bdlp-inline-stat-label">Suggested Lens</span>
+						<strong>{industry}</strong>
+						<p>Use the business context to create believable users, not generic marketing avatars.</p>
+					</div>
+					<div class="bdlp-inline-stat">
+						<span class="bdlp-inline-stat-label">Output Style</span>
+						<strong>Visual persona board</strong>
+						<p>Each saved persona can be switched, reviewed, and downloaded as a standalone visual card.</p>
+					</div>
+				</div>
+			</section>
+		</section>
+
+		<section class="bdlp-tab-panel is-active" data-tab-panel="workspace">
+			<div class="bdlp-tab-shell" data-tab-group data-tab-default="builder">
+				<div class="bdlp-tab-shell-header">
+					<div>
+						<h2>Persona Workspace</h2>
+						<p class="bdlp-card-copy">
+							Start with an auto-built draft from Business Context, website context, and scraper research, then edit, save, and maintain multiple persona boards.
+						</p>
+					</div>
+					<div class="bdlp-tab-list" role="tablist" aria-label="Persona workspace sections">
+						<TabButton tab="builder" label="Builder" description="Create or update one persona step by step." active />
+						<TabButton tab="library" label="Library" description="Switch between saved persona boards." />
+						<TabButton tab="guidance" label="Guidance" description="Keep persona work useful and believable." />
+					</div>
+				</div>
+
+				<section class="bdlp-tab-panel is-active" data-tab-panel="builder">
+					<section class="bdlp-workspace-panel bdlp-persona-form-panel">
+						<div class="bdlp-section-heading">
+							<h3>{editingPersona ? "Edit Saved Persona" : "Auto-Built Persona Draft"}</h3>
+							<p>
+								{editingPersona
+									? "This saved persona is loaded back into the editor. Save it to update the existing version, or save as new to branch it into another persona."
+									: "This draft is prefilled from Business Context and the latest Business Info Scraper brief. Tune the fields, then save it into the persona library."}
+							</p>
+						</div>
+
+						<section class="bdlp-persona-source-panel">
+							<div class="bdlp-persona-source-main">
+								<span class="bdlp-inline-stat-label">Auto-Build Source</span>
+								<strong>{businessName}</strong>
+								<p>
+									Using {industry} in {region} plus {researchReady ? "the latest Business Info Scraper brief" : "the saved Business Context while research is still empty"}
+									{websiteContext ? " and the saved Business Website Context." : "."}
+								</p>
+								{!researchReady && (
+									<a class="bdlp-link-button bdlp-link-button--secondary" href="/business-info-scraper/">Run Business Info Scraper</a>
+								)}
+								{!websiteContext && (
+									<a class="bdlp-link-button bdlp-link-button--secondary" href="/persona-builder/website-context/">Scrape Business Website</a>
+								)}
+							</div>
+							<div class="bdlp-persona-source-stats">
+								<div>
+									<span>{textToPoints(profile.ideal_customer_profile).length}</span>
+									<small>ICP clues</small>
+								</div>
+								<div>
+									<span>{researchReady ? "Ready" : "Pending"}</span>
+									<small>Scraper brief</small>
+								</div>
+								<div>
+									<span>{personas.length}</span>
+									<small>Saved</small>
+								</div>
+								<div>
+									<span>{websiteContext ? "Ready" : "Pending"}</span>
+									<small>Website</small>
+								</div>
+							</div>
+						</section>
+
+						<section class="bdlp-persona-source-panel bdlp-persona-website-panel">
+							<div class="bdlp-persona-source-main">
+								<span class="bdlp-inline-stat-label">Business Website Context</span>
+								<strong>{websiteContext?.domain || "Not scanned yet"}</strong>
+								<p>
+									{websiteContext
+										? `Latest website scan found ${websiteContext.pages_scanned} page(s), ${websiteContext.colors.length} color token(s), and ${websiteContext.fonts.length} font signal(s).`
+										: "Add the business domain to extract brand voice, services, website style, and useful context for personas and content."}
+								</p>
+							</div>
+							<a class="bdlp-link-button" href="/persona-builder/website-context/">
+								{websiteContext ? "Review Website Context" : "Add Website Context"}
+							</a>
+						</section>
+
+						<div class="bdlp-persona-draft-grid">
+							{variantEntries.map(([key, variant]) => (
+								<a
+									class:list={["bdlp-persona-draft-card", { "is-active": !editingPersona && draftVariant === key }]}
+									href={`/persona-builder/?persona_draft=${encodeURIComponent(key)}&bdlp_tab=builder`}
+								>
+									<span>{variant.label}</span>
+									<small>{variant.description}</small>
+								</a>
+							))}
+						</div>
+
+						<div class="bdlp-stepper" data-bdlp-stepper>
+							<div class="bdlp-stepper-nav">
+								<button type="button" class="bdlp-step-indicator is-active" data-step-trigger="1">Identity</button>
+								<button type="button" class="bdlp-step-indicator" data-step-trigger="2">Mindset</button>
+								<button type="button" class="bdlp-step-indicator" data-step-trigger="3">Behavior</button>
+								<button type="button" class="bdlp-step-indicator" data-step-trigger="4">Decision</button>
+							</div>
+
+							<form class="bdlp-business-form" data-persona-form>
+								<PersonaField name="id" label="" value={formValues.id} type="hidden" />
+								<PersonaField name="source_variant" label="" value={formValues.source_variant || draftVariant} type="hidden" />
+								<PersonaField name="source_research_job_id" label="" value={formValues.source_research_job_id || latestJob?.id || ""} type="hidden" />
+
+								<div class="bdlp-step-actions bdlp-step-actions--top">
+									<button type="button" class="button" data-step-prev>Back</button>
+									<button type="button" class="button" data-step-next>Next</button>
+									<button type="submit" class="button" name="mode" value="new" data-step-submit>Save As New</button>
+									<button type="submit" class="button button-primary" name="mode" value="update" data-step-submit>Save Persona</button>
+								</div>
+
+								<div class="bdlp-step-panel is-active" data-step-panel="1">
+									<div class="bdlp-form-grid">
+										{identityFields.map((field) => (
+											<PersonaField {...field} value={String(formValues[field.name] ?? "")} />
+										))}
+									</div>
+									<PersonaField
+										name="bio"
+										label="Short Bio"
+										value={formValues.bio}
+										description="A quick paragraph that makes this person feel real and concrete."
+										type="textarea"
+										rows={5}
+									/>
+								</div>
+
+								<div class="bdlp-step-panel" data-step-panel="2">
+									{mindsetFields.slice(0, 1).map((field) => (
+										<PersonaField {...field} value={String(formValues[field.name] ?? "")} />
+									))}
+									<div class="bdlp-form-grid">
+										{mindsetFields.slice(1, 3).map((field) => (
+											<PersonaField {...field} value={String(formValues[field.name] ?? "")} />
+										))}
+									</div>
+									<PersonaField {...mindsetFields[3]} value={String(formValues[mindsetFields[3].name] ?? "")} />
+								</div>
+
+								<div class="bdlp-step-panel" data-step-panel="3">
+									<div class="bdlp-form-grid">
+										{behaviorFields.slice(0, 2).map((field) => (
+											<PersonaField {...field} value={String(formValues[field.name] ?? "")} />
+										))}
+									</div>
+									<div class="bdlp-form-grid">
+										{behaviorFields.slice(2).map((field) => (
+											<PersonaField {...field} value={String(formValues[field.name] ?? "")} />
+										))}
+									</div>
+								</div>
+
+								<div class="bdlp-step-panel" data-step-panel="4">
+									<div class="bdlp-form-grid">
+										{decisionFields.map((field) => (
+											<PersonaField {...field} value={String(formValues[field.name] ?? "")} />
+										))}
+									</div>
+									<div class="bdlp-persona-helper">
+										<h4>Prompting Tip</h4>
+										<p>
+											Keep each line specific and believable. A persona becomes useful when the trade-offs, frustrations, and motivations feel grounded in real behavior.
+										</p>
+									</div>
+								</div>
+
+								<div class="bdlp-step-actions">
+									<button type="button" class="button" data-step-prev>Back</button>
+									<button type="button" class="button" data-step-next>Next</button>
+									<button type="submit" class="button" name="mode" value="new" data-step-submit>Save As New</button>
+									<button type="submit" class="button button-primary" name="mode" value="update" data-step-submit>Save Persona</button>
+								</div>
+								<p class="bdlp-card-copy" data-persona-save-status aria-live="polite"></p>
+							</form>
+						</div>
+					</section>
+				</section>
+
+				<section class="bdlp-tab-panel" data-tab-panel="library" hidden>
+					<section class="bdlp-workspace-panel bdlp-persona-library-panel">
+						<div class="bdlp-section-heading">
+							<h3>Persona Library</h3>
+							<p>Save multiple user personas and switch between them from the dropdown below.</p>
+						</div>
+
+						{personas.length > 0 ? (
+							<>
+								<div class="bdlp-persona-toolbar">
+									<label for="bdlp-persona-selector" class="bdlp-inline-stat-label">Select Persona</label>
+									<select id="bdlp-persona-selector" class="bdlp-persona-selector" data-persona-selector>
+										{personas.map((persona) => (
+											<option value={persona.id} selected={selectedPersona?.id === persona.id}>
+												{persona.name || "Untitled Persona"}
+											</option>
+										))}
+									</select>
+									<button type="button" class="bdlp-link-button" data-persona-download-trigger>Download Persona</button>
+									<a class="bdlp-link-button bdlp-link-button--secondary" href="/persona-builder/?bdlp_tab=builder">New Auto-Built Draft</a>
+								</div>
+
+								<div class="bdlp-persona-display-stack" data-persona-display-stack>
+									{personas.map((persona) => (
+										<PersonaBoard persona={persona} active={selectedPersona?.id === persona.id} />
+									))}
+								</div>
+							</>
+						) : (
+							<div class="bdlp-empty-state">
+								<p class="bdlp-empty-copy">
+									No personas saved yet. The builder tab has already prepared an editable auto-built draft from your Business Context and scraper research data.
+								</p>
+							</div>
+						)}
+					</section>
+				</section>
+
+				<section class="bdlp-tab-panel" data-tab-panel="guidance" hidden>
+					<div class="bdlp-panel-layout">
+						<section class="bdlp-workspace-panel">
+							<div class="bdlp-section-heading">
+								<h3>How To Use Personas</h3>
+								<p>
+									Personas are only helpful when they sharpen messaging, content, newsletter, and campaign decisions. They should feel like plausible people, not generic audience labels.
+								</p>
+							</div>
+							<div class="bdlp-tag-row">
+								<span class="bdlp-tag">Content framing</span>
+								<span class="bdlp-tag">Messaging empathy</span>
+								<span class="bdlp-tag">Offer positioning</span>
+								<span class="bdlp-tag">Campaign angle clues</span>
+							</div>
+						</section>
+
+						<SupportCard
+							title="Persona standard"
+							copy="A strong persona is grounded in likely behavior, real constraints, and buying logic. If it feels vague, the product will inherit that vagueness."
+							items={[
+								"Prefer believable over aspirational.",
+								"Capture trade-offs, not just goals.",
+								"Use multiple personas only when they represent meaningfully different patterns.",
+							]}
+						/>
+					</div>
+				</section>
+			</div>
+		</section>
+	</div>
+
+	<script>
+		document.querySelectorAll("[data-bdlp-stepper]").forEach((root) => {
+			const panels = Array.from(root.querySelectorAll("[data-step-panel]"));
+			const triggers = Array.from(root.querySelectorAll("[data-step-trigger]"));
+			const prev = Array.from(root.querySelectorAll("[data-step-prev]"));
+			const next = Array.from(root.querySelectorAll("[data-step-next]"));
+			const submit = Array.from(root.querySelectorAll("[data-step-submit]"));
+			let current = 1;
+			const total = panels.length;
+
+			function sync() {
+				panels.forEach((panel) => panel.classList.toggle("is-active", panel.getAttribute("data-step-panel") === String(current)));
+				triggers.forEach((trigger) => trigger.classList.toggle("is-active", trigger.getAttribute("data-step-trigger") === String(current)));
+				prev.forEach((button) => {
+					if (button instanceof HTMLButtonElement) button.disabled = current === 1;
+				});
+				next.forEach((button) => {
+					if (button instanceof HTMLElement) button.hidden = current >= total;
+				});
+				submit.forEach((button) => {
+					if (button instanceof HTMLElement) button.hidden = current !== total;
+				});
+			}
+
+			triggers.forEach((trigger) => {
+				trigger.addEventListener("click", () => {
+					current = Number.parseInt(trigger.getAttribute("data-step-trigger") || "1", 10) || 1;
+					sync();
+				});
+			});
+
+			prev.forEach((button) => {
+				button.addEventListener("click", () => {
+					if (current > 1) current -= 1;
+					sync();
+				});
+			});
+
+			next.forEach((button) => {
+				button.addEventListener("click", () => {
+					if (current < total) current += 1;
+					sync();
+				});
+			});
+
+			sync();
+		});
+
+		const personaForm = document.querySelector("[data-persona-form]");
+		const saveStatus = document.querySelector("[data-persona-save-status]");
+
+		personaForm?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(personaForm instanceof HTMLFormElement)) return;
+
+			const submitter = event.submitter instanceof HTMLButtonElement ? event.submitter : null;
+			const mode = submitter?.value === "new" ? "new" : "update";
+			const persona = Object.fromEntries(new FormData(personaForm).entries());
+			if (saveStatus) saveStatus.textContent = "Saving persona to SQLite...";
+
+			try {
+				const response = await fetch("/api/personas", {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify({ mode, persona }),
+				});
+				const payload = await response.json();
+				if (!response.ok || !payload.ok) {
+					throw new Error(payload.message || "Could not save persona.");
+				}
+				window.bdlpNavigateStable(`/persona-builder/?persona_saved=1&persona_id=${encodeURIComponent(payload.persona.id)}&bdlp_tab=library`);
+			} catch (error) {
+				if (saveStatus) saveStatus.textContent = error instanceof Error ? error.message : "Could not save persona.";
+			}
+		});
+
+		const personaSelector = document.querySelector("[data-persona-selector]");
+		personaSelector?.addEventListener("change", () => {
+			if (!(personaSelector instanceof HTMLSelectElement)) return;
+			const selected = personaSelector.value;
+			document.querySelectorAll("[data-persona-id]").forEach((board) => {
+				board.classList.toggle("is-active", board.getAttribute("data-persona-id") === selected);
+			});
+			const url = new URL(window.location.href);
+			url.searchParams.set("persona_id", selected);
+			url.searchParams.set("bdlp_tab", "library");
+			window.history.replaceState({}, "", url.toString());
+		});
+
+		document.querySelectorAll("[data-delete-persona]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-delete-persona");
+				if (!id || !window.confirm("Delete this persona?")) return;
+
+				const response = await fetch(`/api/personas/${encodeURIComponent(id)}`, {
+					method: "DELETE",
+					headers: {
+						"Content-Type": "application/json",
+					},
+					body: "{}",
+				});
+				const payload = await response.json().catch(() => ({ ok: false }));
+				if (response.ok && payload.ok) {
+					window.bdlpNavigateStable("/persona-builder/?persona_deleted=1&bdlp_tab=library");
+				}
+			});
+		});
+
+		function escapeXml(value) {
+			return String(value || "")
+				.replace(/&/g, "&amp;")
+				.replace(/</g, "&lt;")
+				.replace(/>/g, "&gt;")
+				.replace(/"/g, "&quot;")
+				.replace(/'/g, "&apos;");
+		}
+
+		function wrapText(text, maxChars) {
+			const words = String(text || "").split(/\s+/);
+			const lines = [];
+			let line = "";
+			words.forEach((word) => {
+				if (!word) return;
+				const next = line ? `${line} ${word}` : word;
+				if (next.length > maxChars && line) {
+					lines.push(line);
+					line = word;
+				} else {
+					line = next;
+				}
+			});
+			if (line) lines.push(line);
+			return lines;
+		}
+
+		function collectPersonaSections(board) {
+			return Array.from(board.querySelectorAll(".bdlp-persona-card")).map((card) => {
+				const title = card.querySelector("h3")?.textContent?.trim() || "";
+				const items = Array.from(card.querySelectorAll("li")).map((item) => item.textContent?.trim() || "").filter(Boolean);
+				const body = card.querySelector("p")?.textContent?.trim();
+				return {
+					title,
+					items: items.length ? items : body ? [body] : [],
+				};
+			});
+		}
+
+		function buildPersonaSvg(board) {
+			const name = board.getAttribute("data-persona-name") || "Persona";
+			const accent = board.getAttribute("data-persona-accent") || "#179a55";
+			const role = board.querySelector(".bdlp-panel-copy")?.textContent?.trim() || "";
+			const quote = board.querySelector(".bdlp-persona-quote")?.textContent?.trim() || "";
+			const tags = Array.from(board.querySelectorAll(".bdlp-persona-head-copy .bdlp-tag")).map((tag) => tag.textContent?.trim() || "").filter(Boolean);
+			const sections = collectPersonaSections(board);
+			const width = 1400;
+			const height = 1800;
+			const x = 70;
+			const y = 90;
+			const columnGap = 28;
+			const colWidth = 606;
+			let sectionIndex = 0;
+			const svg = [];
+
+			svg.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
+			svg.push('<rect width="100%" height="100%" fill="#f5fbf6"/>');
+			svg.push(`<rect x="48" y="48" width="${width - 96}" height="${height - 96}" rx="20" fill="#ffffff" stroke="#d9e8dc"/>`);
+			svg.push(`<rect x="${x}" y="${y}" width="${width - 140}" height="220" rx="16" fill="${escapeXml(accent)}" opacity="0.12"/>`);
+			svg.push(`<rect x="${x + 28}" y="${y + 30}" width="124" height="124" rx="18" fill="${escapeXml(accent)}"/>`);
+			svg.push(`<text x="${x + 90}" y="${y + 108}" text-anchor="middle" font-family="Arial, sans-serif" font-size="54" font-weight="700" fill="#ffffff">${escapeXml(name.charAt(0).toUpperCase())}</text>`);
+			svg.push(`<text x="${x + 184}" y="${y + 78}" font-family="Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="2" fill="#2f5a41">USER PERSONA</text>`);
+			svg.push(`<text x="${x + 184}" y="${y + 126}" font-family="Arial, sans-serif" font-size="48" font-weight="700" fill="#112318">${escapeXml(name)}</text>`);
+			svg.push(`<text x="${x + 184}" y="${y + 166}" font-family="Arial, sans-serif" font-size="24" fill="#45614f">${escapeXml(role)}</text>`);
+			svg.push(`<text x="${x}" y="${y + 272}" font-family="Arial, sans-serif" font-size="28" font-weight="600" fill="#2f5a41">${escapeXml(quote)}</text>`);
+
+			tags.slice(0, 3).forEach((tag, index) => {
+				svg.push(`<rect x="${x + index * 190}" y="${y + 304}" width="170" height="38" rx="8" fill="#edf6ee" stroke="#d9e8dc"/>`);
+				svg.push(`<text x="${x + 16 + index * 190}" y="${y + 329}" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#345540">${escapeXml(tag)}</text>`);
+			});
+
+			function drawSection(section, left, top) {
+				const sectionHeight = 220;
+				let currentY = top + 34;
+				svg.push(`<rect x="${left}" y="${top}" width="${colWidth}" height="${sectionHeight}" rx="14" fill="#ffffff" stroke="#d9e8dc"/>`);
+				svg.push(`<text x="${left + 22}" y="${currentY}" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#179a55">${escapeXml(section.title)}</text>`);
+				currentY += 28;
+
+				section.items.slice(0, 4).forEach((item) => {
+					wrapText(item, 48).slice(0, 3).forEach((line, lineIndex) => {
+						svg.push(`<text x="${left + 38}" y="${currentY}" font-family="Arial, sans-serif" font-size="16" fill="#2b4334">${escapeXml(`${lineIndex === 0 ? "* " : "  "}${line}`)}</text>`);
+						currentY += 22;
+					});
+					currentY += 10;
+				});
+			}
+
+			for (let row = 0; row < 4; row += 1) {
+				for (let col = 0; col < 2; col += 1) {
+					if (!sections[sectionIndex]) break;
+					drawSection(sections[sectionIndex], x + col * (colWidth + columnGap), 420 + row * 250);
+					sectionIndex += 1;
+				}
+			}
+
+			svg.push("</svg>");
+			return svg.join("");
+		}
+
+		document.querySelector("[data-persona-download-trigger]")?.addEventListener("click", () => {
+			const activeBoard = document.querySelector("[data-persona-id].is-active");
+			if (!activeBoard) return;
+			const svg = buildPersonaSvg(activeBoard);
+			const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			const fileName = (activeBoard.getAttribute("data-persona-name") || "persona").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+			link.href = url;
+			link.download = `${fileName}.svg`;
+			document.body.appendChild(link);
+			link.click();
+			document.body.removeChild(link);
+			URL.revokeObjectURL(url);
+		});
+	</script>
+</AppShell>

@@ -1,0 +1,346 @@
+---
+import TabButton from "../components/TabButton.astro";
+import AppShell from "../layouts/AppShell.astro";
+import { getCurrentUser, listUsers, type AuthUser } from "../server/auth-db";
+import { getMediaAssets, type MediaAsset } from "../server/media-db";
+
+const currentUser = getCurrentUser(Astro.request);
+if (!currentUser) {
+	return Astro.redirect(`/account/?next=${encodeURIComponent("/settings/")}`);
+}
+
+const users = listUsers(50);
+const assets = getMediaAssets(120);
+const isAdmin = currentUser.role === "administrator";
+
+function formatSize(bytes: number): string {
+	if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+	if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+	return `${bytes} B`;
+}
+
+function isImage(asset: MediaAsset): boolean {
+	return asset.mime_type.startsWith("image/");
+}
+
+function roleLabel(user: AuthUser): string {
+	return user.role === "administrator" ? "Administrator" : "Editor";
+}
+---
+
+<AppShell
+	active="settings"
+	eyebrow="Settings"
+	title="Settings"
+	intro="Manage users, sessions, and shared app assets."
+>
+	<div class="bdlp-tab-shell" data-tab-group data-tab-default="users">
+		<div class="bdlp-tab-shell-header">
+			<div>
+				<h2>App Settings</h2>
+				<p class="bdlp-card-copy">WordPress-style basics for the Astro workspace.</p>
+			</div>
+			<div class="bdlp-tab-list" role="tablist" aria-label="Settings sections">
+				<TabButton tab="users" label="Users" description="Create, edit, and delete profiles." active />
+				<TabButton tab="profile" label="Profile" description="Current session." />
+				<TabButton tab="media" label="Media" description="Upload and manage assets." />
+			</div>
+		</div>
+
+		<section class="bdlp-tab-panel is-active" data-tab-panel="users">
+			{isAdmin ? (
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-workspace-panel">
+						<div class="bdlp-section-heading">
+							<h3>Users</h3>
+							<p>{users.length} saved profile{users.length === 1 ? "" : "s"}.</p>
+						</div>
+						<div class="bdlp-lead-results-grid">
+							{users.map((user) => (
+								<article class="bdlp-lead-result-card" data-user-card={user.id}>
+									<div class="bdlp-channel-card-top">
+										<h3>{user.name}</h3>
+										<span class="bdlp-chip">{roleLabel(user)}</span>
+									</div>
+									<form class="bdlp-lead-console-form" data-user-update-form={user.id}>
+										<label class="bdlp-lead-console-field">
+											<span>Username</span>
+											<input type="text" name="username" value={user.username} autocomplete="username" required />
+										</label>
+										<label class="bdlp-lead-console-field">
+											<span>Name</span>
+											<input type="text" name="name" value={user.name} autocomplete="name" required />
+										</label>
+										<label class="bdlp-lead-console-field">
+											<span>Email</span>
+											<input type="email" name="email" value={user.email} autocomplete="username" required />
+										</label>
+										<div class="bdlp-form-grid bdlp-profile-name-grid">
+											<label class="bdlp-lead-console-field">
+												<span>Role</span>
+												<select name="role">
+													<option value="administrator" selected={user.role === "administrator"}>Administrator</option>
+													<option value="editor" selected={user.role === "editor"}>Editor</option>
+												</select>
+											</label>
+											<label class="bdlp-lead-console-field">
+												<span>New Password</span>
+												<input type="password" name="password" autocomplete="new-password" placeholder="Leave blank" minlength="8" />
+											</label>
+										</div>
+										<div class="bdlp-lead-console-actions">
+											<button type="submit" class="button button-primary">Save User</button>
+											<button type="button" class="button-link-delete" data-user-delete={user.id} disabled={user.id === currentUser.id}>Delete</button>
+										</div>
+										<p class="bdlp-card-copy" data-user-status={user.id}>
+											{user.id === currentUser.id ? "You are signed in as this user." : `Created ${user.created_at}.`}
+										</p>
+									</form>
+								</article>
+							))}
+						</div>
+					</section>
+
+					<aside class="bdlp-workspace-panel bdlp-profile-security-card">
+						<div class="bdlp-section-heading">
+							<h3>Add User</h3>
+							<p>Create an administrator or editor login.</p>
+						</div>
+						<form class="bdlp-lead-console-form" data-user-create-form>
+							<label class="bdlp-lead-console-field">
+								<span>Username</span>
+								<input type="text" name="username" autocomplete="username" required />
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Name</span>
+								<input type="text" name="name" autocomplete="name" required />
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Email</span>
+								<input type="email" name="email" autocomplete="username" required />
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Role</span>
+								<select name="role">
+									<option value="editor" selected>Editor</option>
+									<option value="administrator">Administrator</option>
+								</select>
+							</label>
+							<label class="bdlp-lead-console-field">
+								<span>Password</span>
+								<input type="password" name="password" autocomplete="new-password" minlength="8" required />
+							</label>
+							<div class="bdlp-generation-actions">
+								<p data-user-create-status aria-live="polite">Use a unique login for each person.</p>
+								<button type="submit" class="button button-primary">Create User</button>
+							</div>
+						</form>
+					</aside>
+				</div>
+			) : (
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>User Management</h3>
+						<p>Administrator access is required to manage users.</p>
+					</div>
+				</section>
+			)}
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="profile" hidden>
+			<section class="bdlp-profile-hero">
+				<div class="bdlp-profile-identity">
+					<div class="bdlp-profile-avatar">{currentUser.name.slice(0, 1).toUpperCase()}</div>
+					<div>
+						<p class="bdlp-agent-eyebrow">Signed In</p>
+						<h2>{currentUser.name}</h2>
+						<p class="bdlp-card-copy">{currentUser.username} - {currentUser.email}</p>
+					</div>
+				</div>
+				<div class="bdlp-profile-facts">
+					<div><span>Role</span><strong>{roleLabel(currentUser)}</strong></div>
+					<div><span>Session</span><strong>HTTP-only cookie</strong></div>
+					<form data-auth-logout>
+						<button type="submit" class="button">Log Out</button>
+					</form>
+				</div>
+			</section>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="media" hidden>
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Upload Asset</h3>
+					<p>Files are stored under public uploads and indexed in SQLite.</p>
+				</div>
+				<form class="bdlp-auth-form" data-media-upload-form>
+					<div class="bdlp-form-grid">
+						<label class="bdlp-lead-console-field">
+							<span>File</span>
+							<input type="file" name="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain" required />
+						</label>
+						<label class="bdlp-lead-console-field">
+							<span>Alt Text / Label</span>
+							<input type="text" name="alt_text" placeholder="Logo, campaign image, PDF label..." />
+						</label>
+					</div>
+					<div class="bdlp-generation-actions">
+						<p data-media-status aria-live="polite">Maximum upload size is 12 MB.</p>
+						<button type="submit" class="button button-primary">Upload Media</button>
+					</div>
+				</form>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Saved Assets</h3>
+					<p>{assets.length} file{assets.length === 1 ? "" : "s"} saved.</p>
+				</div>
+				{assets.length === 0 ? (
+					<div class="bdlp-empty-state">
+						<p class="bdlp-panel-copy">No media assets uploaded yet.</p>
+					</div>
+				) : (
+					<div class="bdlp-lead-results-grid">
+						{assets.map((asset) => (
+							<article class="bdlp-lead-result-card" data-media-card={asset.id}>
+								<div class="bdlp-upload-preview">
+									<div class:list={["bdlp-upload-thumb", { "is-empty": !isImage(asset) }]}>
+										{isImage(asset) ? (
+											<img src={asset.url} alt={asset.alt_text || asset.original_name} loading="lazy" />
+										) : (
+											<span class="bdlp-upload-placeholder">{asset.mime_type || "file"}</span>
+										)}
+									</div>
+									<div class="bdlp-upload-actions">
+										<strong>{asset.alt_text || asset.original_name}</strong>
+										<span>{formatSize(asset.size)} - {asset.mime_type}</span>
+										<code>{asset.url}</code>
+									</div>
+								</div>
+								<div class="bdlp-calendar-event-actions">
+									<a class="button" href={asset.url} target="_blank" rel="noreferrer">Open</a>
+									<button type="button" class="button-link-delete" data-media-delete={asset.id}>Delete</button>
+								</div>
+							</article>
+						))}
+					</div>
+				)}
+			</section>
+		</section>
+	</div>
+
+	<script>
+		const createStatus = document.querySelector("[data-user-create-status]");
+		const mediaStatus = document.querySelector("[data-media-status]");
+
+		function jsonFromForm(form) {
+			const data = Object.fromEntries(new FormData(form).entries());
+			if (!data.password) delete data.password;
+			return data;
+		}
+
+		async function readJson(response) {
+			return response.json().catch(() => ({}));
+		}
+
+		function setStatus(selector, text) {
+			const node = document.querySelector(selector);
+			if (node) node.textContent = text;
+		}
+
+		document.querySelector("[data-user-create-form]")?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			const form = event.currentTarget;
+			if (!(form instanceof HTMLFormElement)) return;
+			if (createStatus) createStatus.textContent = "Creating user...";
+			try {
+				const response = await fetch("/api/users", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(jsonFromForm(form)),
+				});
+				const payload = await readJson(response);
+				if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not create user.");
+				window.bdlpNavigateStable("/settings/?bdlp_tab=users&user_saved=1");
+			} catch (error) {
+				if (createStatus) createStatus.textContent = error instanceof Error ? error.message : "Could not create user.";
+			}
+		});
+
+		document.querySelectorAll("[data-user-update-form]").forEach((form) => {
+			form.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(form instanceof HTMLFormElement)) return;
+				const id = form.getAttribute("data-user-update-form");
+				if (!id) return;
+				setStatus(`[data-user-status="${CSS.escape(id)}"]`, "Saving user...");
+				try {
+					const response = await fetch(`/api/users/${encodeURIComponent(id)}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(jsonFromForm(form)),
+					});
+					const payload = await readJson(response);
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not save user.");
+					setStatus(`[data-user-status="${CSS.escape(id)}"]`, "Saved.");
+				} catch (error) {
+					setStatus(`[data-user-status="${CSS.escape(id)}"]`, error instanceof Error ? error.message : "Could not save user.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-user-delete]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-user-delete");
+				if (!id || !window.confirm("Delete this user profile?")) return;
+				try {
+					const response = await fetch(`/api/users/${encodeURIComponent(id)}`, { method: "DELETE" });
+					const payload = await readJson(response);
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not delete user.");
+					window.bdlpNavigateStable("/settings/?bdlp_tab=users&user_deleted=1");
+				} catch (error) {
+					setStatus(`[data-user-status="${CSS.escape(id)}"]`, error instanceof Error ? error.message : "Could not delete user.");
+				}
+			});
+		});
+
+		document.querySelector("[data-auth-logout]")?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			await fetch("/api/auth/logout", { method: "POST" });
+			window.location.assign("/account/");
+		});
+
+		document.querySelector("[data-media-upload-form]")?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			const form = event.currentTarget;
+			if (!(form instanceof HTMLFormElement)) return;
+			if (mediaStatus) mediaStatus.textContent = "Uploading...";
+			try {
+				const response = await fetch("/api/media", {
+					method: "POST",
+					body: new FormData(form),
+				});
+				const payload = await readJson(response);
+				if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not upload media.");
+				window.bdlpNavigateStable("/settings/?bdlp_tab=media&media_saved=1");
+			} catch (error) {
+				if (mediaStatus) mediaStatus.textContent = error instanceof Error ? error.message : "Could not upload media.";
+			}
+		});
+
+		document.querySelectorAll("[data-media-delete]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-media-delete");
+				if (!id || !window.confirm("Delete this media asset?")) return;
+				const response = await fetch(`/api/media/${encodeURIComponent(id)}`, { method: "DELETE" });
+				const payload = await readJson(response);
+				if (!response.ok || !payload.ok) {
+					if (mediaStatus) mediaStatus.textContent = payload.message || "Could not delete media.";
+					return;
+				}
+				window.bdlpNavigateStable("/settings/?bdlp_tab=media&media_deleted=1");
+			});
+		});
+	</script>
+</AppShell>

@@ -1,0 +1,463 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import {
+	contentChannelProfiles,
+	contentStatusLabels,
+	prepareCalendarContext,
+	type ContentChannel,
+	type ContentCalendarItem,
+	type ContentStatus,
+} from "../server/content-calendar-db";
+import { getAutomationSummary } from "../server/automation-db";
+import { getScheduleTimezone } from "../server/env";
+import { getNewsletterSubscriberSummary } from "../server/newsletter-subscriber-db";
+import { getWebsiteConnections } from "../server/website-connection-db";
+
+const calendar = prepareCalendarContext(Astro.url.searchParams.get("content_month"), {
+	statuses: ["approved", "sending", "published", "failed"],
+});
+const automation = getAutomationSummary();
+const scheduleTimezone = getScheduleTimezone();
+const newsletterRecipientSummary = getNewsletterSubscriberSummary();
+const websiteConnections = getWebsiteConnections(10);
+const publishingWebsite = websiteConnections.find((item) => item.platform === "wordpress" && ["ready", "verified"].includes(item.status) && item.can_publish_posts);
+const channelKeys: ContentChannel[] = ["x", "linkedin", "threads", "newsletter", "blog"];
+const publishStatuses: ContentStatus[] = ["approved", "sending", "published", "failed"];
+
+function inputDateTime(value: string): string {
+	return value ? value.replace(" ", "T").slice(0, 16) : "";
+}
+
+function emptyMessage(): string {
+	return calendar.items.length === 0
+		? "No approved content yet. Approve an item from the Review Calendar first."
+		: "No approved content scheduled in this month.";
+}
+---
+
+<AppShell
+	active="approved-content-calendar"
+	eyebrow="Publishing"
+	title="Approved Content Calendar"
+	intro="Schedule approved content, test platform connections, and publish only the items that have passed human review."
+>
+	{Astro.url.searchParams.has("calendar_saved") && (
+		<div class="bdlp-panel">
+			<p class="bdlp-panel-copy">Approved content updated.</p>
+		</div>
+	)}
+
+	<div class="bdlp-panel bdlp-calendar-runtime-status" data-approved-runtime-status hidden>
+		<p class="bdlp-panel-copy" data-approved-message aria-live="polite"></p>
+	</div>
+
+	<div class="bdlp-calendar-busy-layer" data-approved-busy-layer hidden>
+		<div class="bdlp-calendar-busy-scrim"></div>
+		<section class="bdlp-calendar-busy-dialog" role="status" aria-live="polite">
+			<div class="bdlp-calendar-busy-spinner" aria-hidden="true"></div>
+			<h3 data-approved-busy-title>Publishing</h3>
+			<p data-approved-busy-copy>Working on the selected content item.</p>
+			<span data-approved-busy-elapsed>Starting...</span>
+		</section>
+	</div>
+
+	<section class="bdlp-calendar-page-hero">
+		<div class="bdlp-calendar-page-hero-copy">
+			<span class="bdlp-chip">Approved Workflow</span>
+			<h2>{calendar.current_month_label}</h2>
+			<p class="bdlp-panel-copy">
+				This page only shows approved, sending, published, and failed items. Publishing controls live here so review work stays separate from platform testing. Schedule timezone: {scheduleTimezone}.
+			</p>
+			<div class="bdlp-calendar-hero-actions">
+				<a class="button" href="/content-calendar/">Open Review Calendar</a>
+				<a class="button" href="/connections/website/">Check WordPress Connection</a>
+				<a class="button" href="/connections/email/">Check Email Recipients</a>
+			</div>
+		</div>
+		<div class="bdlp-calendar-kpi-strip">
+			<div>
+				<strong>{calendar.status_counts.approved}</strong>
+				<span>Approved</span>
+			</div>
+			<div>
+				<strong>{calendar.status_counts.sending}</strong>
+				<span>Sending</span>
+			</div>
+			<div>
+				<strong>{calendar.status_counts.published}</strong>
+				<span>Published</span>
+			</div>
+			<div>
+				<strong>{calendar.status_counts.failed}</strong>
+				<span>Failed</span>
+			</div>
+		</div>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Publishing Connection Status</h3>
+			<p>WordPress publishing needs a verified or ready website connection with post publishing enabled.</p>
+		</div>
+		<div class="bdlp-connections-grid">
+			<article class={`bdlp-connection-card is-${publishingWebsite ? publishingWebsite.status : "failed"}`}>
+				<div class="bdlp-channel-card-top">
+					<h3>{publishingWebsite ? publishingWebsite.site_label : "WordPress"}</h3>
+					<span class="bdlp-chip">{publishingWebsite ? contentStatusLabels.approved : "Needs attention"}</span>
+				</div>
+				<p class="bdlp-empty-copy">{publishingWebsite ? publishingWebsite.site_url : "No ready WordPress post connection found."}</p>
+				{publishingWebsite?.last_verified_message && <p class="bdlp-empty-copy">{publishingWebsite.last_verified_message}</p>}
+				<a class="button" href="/connections/website/">Open Website Connection</a>
+			</article>
+			<article class="bdlp-connection-card">
+				<div class="bdlp-channel-card-top">
+					<h3>Email Recipients</h3>
+					<span class="bdlp-chip">{newsletterRecipientSummary.sendable} active</span>
+				</div>
+				<p class="bdlp-empty-copy">{newsletterRecipientSummary.sendable} sendable / {newsletterRecipientSummary.suppressed} suppressed.</p>
+				<p class="bdlp-empty-copy">Paused and unsubscribed recipients are blocked from newsletter sends.</p>
+				<a class="button" href="/connections/email/">Open Email Setup</a>
+			</article>
+			<article class="bdlp-connection-card">
+				<div class="bdlp-channel-card-top">
+					<h3>Recent Publishing</h3>
+					<span class="bdlp-chip">{automation.recent_events.length}</span>
+				</div>
+				{automation.recent_events.length === 0 ? (
+					<p class="bdlp-empty-copy">No publishing events recorded yet.</p>
+				) : (
+					<div class="bdlp-approved-event-list">
+						{automation.recent_events.slice(0, 4).map((event) => (
+							<p class="bdlp-empty-copy">
+								<strong>{event.channel}</strong> {event.previous_status} -> {event.next_status}: {event.message || event.result_url || event.provider || "event saved"}
+							</p>
+						))}
+					</div>
+				)}
+			</article>
+		</div>
+	</section>
+
+	<section class="bdlp-content-calendar bdlp-content-calendar--standalone" data-approved-root data-approved-month={calendar.current_month}>
+		<div class="bdlp-content-calendar-head">
+			<div>
+				<h3>{calendar.current_month_label}</h3>
+				<p class="bdlp-card-copy">{calendar.month_items.length} approved publishing item{calendar.month_items.length === 1 ? "" : "s"} scheduled this month</p>
+				<p class="bdlp-card-copy">Schedule timezone: {scheduleTimezone}</p>
+			</div>
+			<div class="bdlp-content-calendar-nav">
+				<a class="button" href={`/approved-content-calendar/?content_month=${calendar.previous_month}`}>Previous</a>
+				<a class="button" href={`/approved-content-calendar/?content_month=${calendar.today_month}`}>Today</a>
+				<a class="button" href={`/approved-content-calendar/?content_month=${calendar.next_month}`}>Next</a>
+			</div>
+		</div>
+
+		<div class="bdlp-calendar-legend" aria-label="Calendar channels">
+			{channelKeys.map((channel) => (
+				<span class={`bdlp-calendar-legend-item bdlp-calendar-channel--${contentChannelProfiles[channel].className}`}>
+					<i>{contentChannelProfiles[channel].mark}</i>
+					{contentChannelProfiles[channel].label}
+					<strong>{calendar.channel_counts[channel]}</strong>
+				</span>
+			))}
+		</div>
+
+		<div class="bdlp-calendar-grid">
+			{calendar.weekdays.map((weekday) => (
+				<div class="bdlp-calendar-weekday">{weekday}</div>
+			))}
+
+			{calendar.days.map((day) =>
+				day.is_current_month ? (
+					<div class:list={["bdlp-calendar-day", { "has-items": day.items.length > 0, "is-today": day.is_today }]}>
+						<div class="bdlp-calendar-day-top">
+							<strong>{day.day_number}</strong>
+							<span>{day.items.length > 0 ? `${day.items.length} item${day.items.length === 1 ? "" : "s"}` : ""}</span>
+						</div>
+						<div class="bdlp-calendar-events">
+							{day.items.map((item: ContentCalendarItem) => {
+								const wordpressPushed = item.channel === "blog" && Boolean(item.published_url);
+								return (
+									<article class:list={["bdlp-calendar-event", `bdlp-calendar-channel--${item.channel}`, `bdlp-calendar-status--${item.status}`]}>
+										<div class="bdlp-calendar-event-meta">
+											<i>{item.channel_mark}</i>
+											<span>{item.display_time}</span>
+											<em>{item.status_label}</em>
+										</div>
+										{item.channel === "blog" && (
+											<span class:list={["bdlp-wordpress-publish-chip", wordpressPushed ? "is-pushed" : "is-not-pushed"]}>
+												{wordpressPushed ? "Pushed to WordPress" : "Not pushed to WordPress"}
+											</span>
+										)}
+										{item.image_url && <img class="bdlp-calendar-event-image" src={item.image_url} alt={item.title} loading="lazy" />}
+										<strong>{item.title}</strong>
+										<p>{item.preview_text}</p>
+										<a class="button" href={`#approved-${item.id}`}>Work Item</a>
+									</article>
+								);
+							})}
+						</div>
+					</div>
+				) : (
+					<div class="bdlp-calendar-day bdlp-calendar-day--empty" aria-hidden="true"></div>
+				),
+			)}
+		</div>
+
+		{calendar.month_items.length === 0 && (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">{emptyMessage()}</p>
+			</div>
+		)}
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Approved Publishing Queue</h3>
+			<p>Set the schedule, generate or refresh images, and test the platform-specific publish action.</p>
+		</div>
+		{calendar.items.length === 0 ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">{emptyMessage()}</p>
+			</div>
+		) : (
+			<div class="bdlp-lead-results-grid">
+				{calendar.items.map((item) => {
+					const wordpressPushed = item.channel === "blog" && Boolean(item.published_url);
+					return (
+					<article id={`approved-${item.id}`} class={`bdlp-lead-result-card bdlp-calendar-channel--${item.channel}`}>
+						<div class="bdlp-channel-card-top">
+							<h3>{item.title}</h3>
+							<div class="bdlp-approved-status-stack">
+								<span class="bdlp-chip">{item.status_label}</span>
+								{item.channel === "blog" && (
+									<span class:list={["bdlp-wordpress-publish-chip", wordpressPushed ? "is-pushed" : "is-not-pushed"]}>
+										{wordpressPushed ? "Pushed to WordPress" : "Not pushed to WordPress"}
+									</span>
+								)}
+							</div>
+						</div>
+						<p class="bdlp-empty-copy">{item.preview_text}</p>
+						{item.channel === "blog" && (
+							<div class:list={["bdlp-calendar-publish-panel", wordpressPushed ? "is-pushed" : "is-not-pushed"]}>
+								<strong>{wordpressPushed ? "WordPress post created" : "WordPress post not created yet"}</strong>
+								{wordpressPushed ? (
+									<>
+										<a href={item.published_url} target="_blank" rel="noreferrer">{item.published_url}</a>
+										{item.external_id && <span>WordPress post ID: {item.external_id}</span>}
+									</>
+								) : (
+									<span>This approved blog is still local. Use Publish WordPress when the article and image are ready.</span>
+								)}
+							</div>
+						)}
+						{item.channel === "newsletter" && (
+							<div class="bdlp-calendar-publish-panel">
+								<strong>Email send readiness</strong>
+								<span>{newsletterRecipientSummary.sendable} active recipient{newsletterRecipientSummary.sendable === 1 ? "" : "s"} / {newsletterRecipientSummary.suppressed} suppressed.</span>
+							</div>
+						)}
+						<form class="bdlp-quick-schedule-form" data-approved-schedule-form={item.id}>
+							<div class="bdlp-form-grid">
+								<label class="bdlp-lead-console-field">
+									<span>Status</span>
+									<select name="status">
+										{publishStatuses.map((status) => (
+											<option value={status} selected={status === item.status}>{contentStatusLabels[status]}</option>
+										))}
+									</select>
+								</label>
+								<label class="bdlp-lead-console-field">
+									<span>Scheduled At</span>
+									<input type="datetime-local" name="scheduled_at" value={inputDateTime(item.scheduled_at)} />
+								</label>
+							</div>
+							<div class="bdlp-lead-console-actions">
+								<button type="submit" class="button">Save Schedule</button>
+								<button type="button" class="button" data-approved-generate-image={item.id}>{item.image_url ? "Regenerate Image" : "Generate Image"}</button>
+								{item.channel === "blog" && (
+									<button type="button" class="button button-primary" data-approved-publish-wordpress={item.id} data-approved-republish={item.published_url ? "1" : "0"}>
+										{item.published_url ? "Republish WordPress" : "Publish WordPress"}
+									</button>
+								)}
+								{item.channel === "newsletter" && (
+									<button type="button" class="button button-primary" data-approved-send-newsletter={item.id} data-recipient-count={newsletterRecipientSummary.sendable}>
+										Send Newsletter Now
+									</button>
+								)}
+							</div>
+						</form>
+					</article>
+					);
+				})}
+			</div>
+		)}
+	</section>
+
+	<script>
+		const statusPanel = document.querySelector("[data-approved-runtime-status]");
+		const messageTargets = document.querySelectorAll("[data-approved-message]");
+		const busyLayer = document.querySelector("[data-approved-busy-layer]");
+		const busyTitle = document.querySelector("[data-approved-busy-title]");
+		const busyCopy = document.querySelector("[data-approved-busy-copy]");
+		const busyElapsed = document.querySelector("[data-approved-busy-elapsed]");
+		let busyTimer = 0;
+		let busyStart = 0;
+
+		function setMessage(message) {
+			if (statusPanel) statusPanel.hidden = false;
+			messageTargets.forEach((target) => {
+				target.textContent = message;
+			});
+		}
+
+		function redirectSaved() {
+			const url = new URL("/approved-content-calendar/", window.location.origin);
+			const month = document.querySelector("[data-approved-root]")?.getAttribute("data-approved-month") || "";
+			if (month) url.searchParams.set("content_month", month);
+			url.searchParams.set("calendar_saved", "1");
+			window.bdlpNavigateStable?.(url.toString()) || (window.location.href = url.toString());
+		}
+
+		function showBusy(title, copy) {
+			if (!busyLayer) return;
+			if (busyTitle) busyTitle.textContent = title;
+			if (busyCopy) busyCopy.textContent = copy;
+			busyLayer.hidden = false;
+			busyStart = Date.now();
+			window.clearInterval(busyTimer);
+			busyTimer = window.setInterval(() => {
+				if (!busyElapsed) return;
+				const seconds = Math.max(1, Math.floor((Date.now() - busyStart) / 1000));
+				busyElapsed.textContent = seconds < 60 ? `${seconds}s elapsed` : `${Math.floor(seconds / 60)}m ${seconds % 60}s elapsed`;
+			}, 1000);
+		}
+
+		function hideBusy() {
+			if (busyLayer) busyLayer.hidden = true;
+			window.clearInterval(busyTimer);
+		}
+
+		async function readJson(response) {
+			return response.json().catch(() => ({ ok: false, message: "The server did not return a readable response." }));
+		}
+
+		document.querySelectorAll("[data-approved-schedule-form]").forEach((form) => {
+			form.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(form instanceof HTMLFormElement)) return;
+				const id = form.getAttribute("data-approved-schedule-form");
+				if (!id) return;
+				const submit = form.querySelector("button[type='submit']");
+				if (submit instanceof HTMLButtonElement) submit.disabled = true;
+				setMessage("Saving approved content schedule...");
+				try {
+					const payload = Object.fromEntries(new FormData(form).entries());
+					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(payload),
+					});
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Could not save schedule.");
+					redirectSaved();
+				} catch (error) {
+					if (submit instanceof HTMLButtonElement) submit.disabled = false;
+					setMessage(error instanceof Error ? error.message : "Could not save schedule.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-approved-generate-image]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-approved-generate-image");
+				if (!id) return;
+				const originalText = button.textContent || "Generate Image";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Generating...";
+				}
+				showBusy("Generating image", "Creating and attaching the approved content image.");
+				try {
+					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}/generate-image`, { method: "POST" });
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Could not generate image.");
+					redirectSaved();
+				} catch (error) {
+					hideBusy();
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
+					setMessage(error instanceof Error ? error.message : "Could not generate image.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-approved-publish-wordpress]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-approved-publish-wordpress");
+				if (!id) return;
+				const isRepublish = button.getAttribute("data-approved-republish") === "1";
+				if (isRepublish && !window.confirm("Republish this blog to WordPress as a new post?")) return;
+				const originalText = button.textContent || "Publish WordPress";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Publishing...";
+				}
+				showBusy("Publishing to WordPress", "Creating the WordPress post and saving the returned URL.");
+				try {
+					const response = await fetch(`/api/wordpress/blogs/${encodeURIComponent(id)}/publish`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ status: "publish", force: isRepublish }),
+					});
+					const payload = await readJson(response);
+					if (!response.ok || !payload.ok) throw new Error(payload.message || payload.result?.message || "Could not publish blog to WordPress.");
+					setMessage(payload.result?.message || "Blog published to WordPress.");
+					redirectSaved();
+				} catch (error) {
+					hideBusy();
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
+					setMessage(error instanceof Error ? error.message : "Could not publish blog to WordPress.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-approved-send-newsletter]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-approved-send-newsletter");
+				const recipientCount = Number(button.getAttribute("data-recipient-count") || 0);
+				if (!id) return;
+				if (recipientCount < 1) {
+					setMessage("Add at least one active newsletter recipient before sending.");
+					return;
+				}
+				if (!window.confirm(`Send this newsletter to ${recipientCount} active recipient${recipientCount === 1 ? "" : "s"}?`)) return;
+				const originalText = button.textContent || "Send Newsletter Now";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Sending...";
+				}
+				showBusy("Sending newsletter", `Sending to ${recipientCount} active recipient${recipientCount === 1 ? "" : "s"} through SMTP.`);
+				try {
+					const response = await fetch(`/api/newsletters/${encodeURIComponent(id)}/send-production`, { method: "POST" });
+					const payload = await readJson(response);
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not send newsletter.");
+					setMessage(payload.message || "Newsletter sent.");
+					redirectSaved();
+				} catch (error) {
+					hideBusy();
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
+					setMessage(error instanceof Error ? error.message : "Could not send newsletter.");
+				}
+			});
+		});
+	</script>
+</AppShell>

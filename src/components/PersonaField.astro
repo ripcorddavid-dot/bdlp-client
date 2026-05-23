@@ -1,0 +1,36 @@
+---
+type Props = {
+	name: string;
+	label: string;
+	value: string;
+	description?: string;
+	type?: "text" | "textarea" | "color" | "hidden";
+	rows?: number;
+};
+
+const { name, label, value, description = "", type = "text", rows = 5 } = Astro.props;
+const id = `bdlp-persona-${name}`;
+---
+
+{
+	type === "hidden" ? (
+		<input type="hidden" name={name} value={value} />
+	) : (
+		<div class:list={["bdlp-field-group", { "bdlp-color-field": type === "color" }]}>
+			<label for={id}>{label}</label>
+			{description && <p class="bdlp-field-description">{description}</p>}
+			{
+				type === "textarea" ? (
+					<textarea id={id} name={name} rows={rows}>{value}</textarea>
+				) : type === "color" ? (
+					<>
+						<input id={id} type="color" name={name} value={value} />
+						<span class="bdlp-color-value" data-color-value={name}>{value}</span>
+					</>
+				) : (
+					<input id={id} type="text" name={name} value={value} />
+				)
+			}
+		</div>
+	)
+}

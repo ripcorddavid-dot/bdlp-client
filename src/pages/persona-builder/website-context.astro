@@ -1,0 +1,508 @@
+---
+import AppShell from "../../layouts/AppShell.astro";
+import { getBusinessProfile } from "../../server/business-profile-db";
+import { getLatestWebsiteContext, getWebsiteContextScans } from "../../server/website-context-db";
+
+const profile = getBusinessProfile();
+const latest = getLatestWebsiteContext();
+const scans = getWebsiteContextScans(12);
+const latestAttempt = scans[0] || null;
+const suggestedDomain = profile.short_description.match(/https?:\/\/[^\s)]+/i)?.[0] || "";
+const blogPages = latest?.pages.filter((page) => page.page_type === "blog") || [];
+
+function points(value: string): string[] {
+	return value
+		.split(/\r?\n+/)
+		.map((item) => item.trim().replace(/^[-*]\s*/, ""))
+		.filter(Boolean);
+}
+
+function preview(value: string, max = 520): string {
+	const clean = String(value || "").replace(/\s+/g, " ").trim();
+	return clean.length > max ? `${clean.slice(0, max).trim()}...` : clean || "Not captured yet.";
+}
+
+function suggestionPreview(value: string, max = 520): string {
+	return preview(value, max).replace(/^Not captured yet\.$/, "No usable suggestion detected.");
+}
+
+function proofSuggestion(): string {
+	if (!latest) return "";
+	return [
+		latest.brand_narrative,
+		latest.important_context
+			.split(/\n{2,}/)
+			.filter((item) => /\b(proof|trust|results|client|customer|patient|certified|award|risk|guarantee)\b/i.test(item))
+			.join("\n\n"),
+	]
+		.filter(Boolean)
+		.join("\n\n");
+}
+
+function positioningSuggestion(): string {
+	if (!latest) return "";
+	return [
+		latest.ctas.length ? `Website calls to action: ${latest.ctas.join(", ")}` : "",
+		latest.content_themes ? `Website content themes:\n${latest.content_themes}` : "",
+	]
+		.filter(Boolean)
+		.join("\n\n");
+}
+
+const applySuggestions = latest
+	? [
+			{
+				key: "brand_voice",
+				label: "Apply Brand Voice",
+				target: "Business Context: brand_voice",
+				current: preview(profile.brand_voice),
+				suggestion: suggestionPreview(latest.brand_voice),
+			},
+			{
+				key: "offer_summary",
+				label: "Apply Services To Offer Summary",
+				target: "Business Context: offer_summary",
+				current: preview(profile.offer_summary),
+				suggestion: suggestionPreview(latest.services),
+			},
+			{
+				key: "brand_colors",
+				label: "Apply Colors To Brand Settings",
+				target: "Business Context: brand_primary / brand_secondary",
+				current: `${profile.brand_primary} / ${profile.brand_secondary}`,
+				suggestion: latest.colors.length ? latest.colors.slice(0, 2).join(" / ") : "No usable suggestion detected.",
+			},
+			{
+				key: "proof_assets",
+				label: "Add Proof Cues To Proof Assets",
+				target: "Business Context: proof_assets",
+				current: preview(profile.proof_assets),
+				suggestion: suggestionPreview(proofSuggestion()),
+			},
+			{
+				key: "positioning_canvas",
+				label: "Add CTAs To Positioning Notes",
+				target: "Business Context: positioning_canvas",
+				current: preview(profile.positioning_canvas),
+				suggestion: suggestionPreview(positioningSuggestion()),
+			},
+		]
+	: [];
+---
+
+<AppShell
+	active="website-context"
+	eyebrow="Audience Context"
+	title="Business Website Context"
+	intro="Scrape your own business website so Astro can document brand voice, services, style signals, and useful AI context."
+>
+	<section class="bdlp-workspace-panel bdlp-website-context-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">Fifth Content Source</p>
+			<h2>Teach the AI how the business already sounds and looks.</h2>
+			<p class="bdlp-agent-intro">
+				This page scans the public website, extracts visible brand and offer clues, and saves them to SQLite so Persona Builder and Kimi can use the same source of truth.
+			</p>
+			<div class="bdlp-n8n-next-actions">
+				<a class="button" href="/persona-builder/">Back To Personas</a>
+				<a class="button" href="/kimi-workspace/?bdlp_tab=context">Review AI Context</a>
+			</div>
+		</div>
+		<div class="bdlp-stat-grid">
+			<div class="bdlp-stat-card">
+				<span class="bdlp-stat-number">{latest ? "Ready" : "New"}</span>
+				<span class="bdlp-stat-label">Website Context</span>
+			</div>
+			<div class="bdlp-stat-card">
+				<span class="bdlp-stat-number">{latest?.pages_scanned || 0}</span>
+				<span class="bdlp-stat-label">Pages Scanned</span>
+			</div>
+			<div class="bdlp-stat-card">
+				<span class="bdlp-stat-number">{latest?.colors.length || 0}</span>
+				<span class="bdlp-stat-label">Colors Found</span>
+			</div>
+			<div class="bdlp-stat-card">
+				<span class="bdlp-stat-number">{latest?.fonts.length || 0}</span>
+				<span class="bdlp-stat-label">Fonts Found</span>
+			</div>
+		</div>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Scrape Business Website</h3>
+			<p>Use the root domain or any public starting page. The scanner will crawl the website thoroughly, including sitemap URLs and same-site pages it discovers along the way.</p>
+		</div>
+		<form class="bdlp-business-form bdlp-website-context-form" data-website-context-form>
+			<div class="bdlp-form-grid">
+				<div class="bdlp-field-group">
+					<label for="website-context-domain">Business Website</label>
+					<input
+						id="website-context-domain"
+						name="domain"
+						type="text"
+						placeholder="https://example.com"
+						value={latest?.start_url || suggestedDomain}
+						required
+					/>
+					<p class="bdlp-field-description">Public websites only. Large websites can take a little while because the scan is no longer limited to a few pages.</p>
+				</div>
+			</div>
+			<div class="bdlp-lead-console-actions">
+				<button type="submit" class="button button-primary" data-website-context-submit>Run Website Context Scan</button>
+				<p class="bdlp-card-copy" data-website-context-status aria-live="polite"></p>
+			</div>
+		</form>
+	</section>
+
+	<div class="bdlp-website-scan-modal" data-website-scan-modal hidden>
+		<div class="bdlp-website-scan-modal-card" role="dialog" aria-modal="true" aria-live="polite">
+			<div class="bdlp-website-scan-spinner" aria-hidden="true"></div>
+			<div>
+				<p class="bdlp-agent-eyebrow">Website Context Scan</p>
+				<h3>Website is being scraped for context, please wait.</h3>
+				<p>Astro is reading the website, discovering internal pages, extracting style signals, services, CTAs, and brand voice. Please do not click away while this is running.</p>
+			</div>
+		</div>
+	</div>
+
+	{latest ? (
+		<>
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Saved Website Context</h3>
+					<p>
+						Latest complete scan: {latest.domain} - {latest.completed_at}. This data now feeds the shared AI context.
+					</p>
+				</div>
+				<div class="bdlp-n8n-next-grid">
+					<div>
+						<span>Status</span>
+						<p>{latest.status}</p>
+					</div>
+					<div>
+						<span>Final URL</span>
+						<p>{latest.final_url || latest.start_url}</p>
+					</div>
+					<div>
+						<span>CTAs</span>
+						<p>{latest.ctas.length}</p>
+					</div>
+					<div>
+						<span>Source</span>
+						<p>SQLite website_context_scans.</p>
+					</div>
+				</div>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Review And Apply To Business Context</h3>
+					<p>
+						Nothing is pushed into the main profile automatically. Review the current field against the website suggestion, then apply only what you trust.
+					</p>
+				</div>
+				<div class="bdlp-website-apply-grid">
+					{applySuggestions.map((item) => (
+						<article class="bdlp-website-apply-card">
+							<div class="bdlp-channel-card-top">
+								<h3>{item.label}</h3>
+								<span class="bdlp-chip">Review</span>
+							</div>
+							<p class="bdlp-empty-copy"><strong>Target:</strong> {item.target}</p>
+							<div class="bdlp-website-compare-grid">
+								<div>
+									<span>Current</span>
+									<p>{item.current}</p>
+								</div>
+								<div>
+									<span>Website Suggestion</span>
+									<p>{item.suggestion}</p>
+								</div>
+							</div>
+							<div class="bdlp-lead-console-actions">
+								<button
+									type="button"
+									class="button button-primary"
+									data-website-apply-field={item.key}
+									data-website-apply-scan={latest.id}
+									disabled={item.suggestion === "No usable suggestion detected."}
+								>
+									Apply This
+								</button>
+							</div>
+						</article>
+					))}
+				</div>
+				<div class="bdlp-lead-console-actions bdlp-website-apply-all">
+					<button type="button" class="button" data-website-apply-all={latest.id}>Apply All Reviewed Suggestions</button>
+					<p class="bdlp-card-copy" data-website-apply-status aria-live="polite"></p>
+				</div>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Brand Style Guide Extract</h3>
+					<p>These are detected signals, not a replacement for a designer's formal brand book. Still very useful for keeping AI output on-brand.</p>
+				</div>
+				<div class="bdlp-website-style-layout">
+					<div>
+						<h4>Colors</h4>
+						{latest.colors.length ? (
+							<div class="bdlp-website-color-grid">
+								{latest.colors.map((color) => (
+									<div class="bdlp-website-swatch">
+										<span style={`background:${color}`}></span>
+										<strong>{color}</strong>
+									</div>
+								))}
+							</div>
+						) : (
+							<p class="bdlp-empty-copy">No reusable colors detected.</p>
+						)}
+					</div>
+					<div>
+						<h4>Fonts</h4>
+						{latest.fonts.length ? (
+							<div class="bdlp-tag-row">
+								{latest.fonts.map((font) => <span class="bdlp-tag">{font}</span>)}
+							</div>
+						) : (
+							<p class="bdlp-empty-copy">No custom fonts detected.</p>
+						)}
+					</div>
+				</div>
+				<pre class="bdlp-website-context-pre">{latest.style_notes}</pre>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Brand Voice And Narrative</h3>
+					<p>Use this when creating personas, social posts, newsletters, and campaign briefs.</p>
+				</div>
+				<div class="bdlp-lead-results-grid">
+					<article class="bdlp-lead-result-card">
+						<div class="bdlp-channel-card-top">
+							<h3>Voice</h3>
+							<span class="bdlp-chip">Tone</span>
+						</div>
+						<p class="bdlp-empty-copy">{latest.brand_voice}</p>
+					</article>
+					<article class="bdlp-lead-result-card">
+						<div class="bdlp-channel-card-top">
+							<h3>Narrative</h3>
+							<span class="bdlp-chip">Story</span>
+						</div>
+						<ul class="bdlp-empty-copy">
+							{points(latest.brand_narrative).map((item) => <li>{item}</li>)}
+						</ul>
+					</article>
+				</div>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Services And Useful AI Context</h3>
+					<p>The generator can use this for content ideas, positioning, persona fit, and offer language.</p>
+				</div>
+				<div class="bdlp-lead-results-grid">
+					<article class="bdlp-lead-result-card">
+						<div class="bdlp-channel-card-top">
+							<h3>Services</h3>
+							<span class="bdlp-chip">{points(latest.services).length}</span>
+						</div>
+						<ul class="bdlp-empty-copy">
+							{points(latest.services).slice(0, 10).map((item) => <li>{item}</li>)}
+						</ul>
+					</article>
+					<article class="bdlp-lead-result-card">
+						<div class="bdlp-channel-card-top">
+							<h3>Content Themes</h3>
+							<span class="bdlp-chip">{points(latest.content_themes).length}</span>
+						</div>
+						<ul class="bdlp-empty-copy">
+							{points(latest.content_themes).slice(0, 10).map((item) => <li>{item}</li>)}
+						</ul>
+					</article>
+					<article class="bdlp-lead-result-card">
+						<div class="bdlp-channel-card-top">
+							<h3>Calls To Action</h3>
+							<span class="bdlp-chip">{latest.ctas.length}</span>
+						</div>
+						{latest.ctas.length ? (
+							<div class="bdlp-tag-row">
+								{latest.ctas.map((cta) => <span class="bdlp-tag">{cta}</span>)}
+							</div>
+						) : (
+							<p class="bdlp-empty-copy">No repeated CTAs detected.</p>
+						)}
+					</article>
+					<article class="bdlp-lead-result-card">
+						<div class="bdlp-channel-card-top">
+							<h3>Existing Blogs / Resources</h3>
+							<span class="bdlp-chip">{blogPages.length}</span>
+						</div>
+						{blogPages.length ? (
+							<ul class="bdlp-empty-copy">
+								{blogPages.slice(0, 8).map((page) => <li>{page.title || page.url}</li>)}
+							</ul>
+						) : (
+							<p class="bdlp-empty-copy">No blog/resource pages were detected. Treat this as a content gap unless the site hides posts behind scripts.</p>
+						)}
+					</article>
+				</div>
+				<pre class="bdlp-website-context-pre">{latest.important_context}</pre>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Scanned Page Evidence</h3>
+					<p>Quick audit trail for what the scraper read.</p>
+				</div>
+				<div class="bdlp-lead-results-grid">
+					{latest.pages.map((page) => (
+						<article class="bdlp-lead-result-card">
+							<div class="bdlp-channel-card-top">
+								<h3>{page.title || "Untitled Page"}</h3>
+								<span class="bdlp-chip">{page.page_type || "page"} / {page.headings.length}</span>
+							</div>
+							<p class="bdlp-empty-copy"><code>{page.url}</code></p>
+							{page.description && <p class="bdlp-empty-copy">{page.description}</p>}
+							{page.headings.length > 0 && (
+								<ul class="bdlp-empty-copy">
+									{page.headings.slice(0, 6).map((heading) => <li>{heading}</li>)}
+								</ul>
+							)}
+						</article>
+					))}
+				</div>
+			</section>
+		</>
+	) : (
+		<section class="bdlp-workspace-panel">
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">
+					No complete website context scan is saved yet. Add the business domain above and run the first scan.
+				</p>
+				{latestAttempt?.status === "failed" && (
+					<p class="bdlp-empty-copy">Latest failed attempt: {latestAttempt.error || "Unknown error."}</p>
+				)}
+			</div>
+		</section>
+	)}
+
+	{scans.length > 0 && (
+		<section class="bdlp-workspace-panel">
+			<div class="bdlp-section-heading">
+				<h3>Scan History</h3>
+				<p>Recent website context scan attempts.</p>
+			</div>
+			<div class="bdlp-lead-results-grid">
+				{scans.map((scan) => (
+					<article class="bdlp-lead-result-card">
+						<div class="bdlp-channel-card-top">
+							<h3>{scan.domain || "Website"}</h3>
+							<span class="bdlp-chip">{scan.status}</span>
+						</div>
+						<p class="bdlp-empty-copy">{scan.completed_at || scan.created_at}</p>
+						<p class="bdlp-empty-copy">{scan.pages_scanned} page(s) scanned</p>
+						{scan.error && <p class="bdlp-empty-copy">{scan.error}</p>}
+					</article>
+				))}
+			</div>
+		</section>
+	)}
+
+	<script>
+		const form = document.querySelector("[data-website-context-form]");
+		const status = document.querySelector("[data-website-context-status]");
+		const submit = document.querySelector("[data-website-context-submit]");
+		const applyStatus = document.querySelector("[data-website-apply-status]");
+		const scanModal = document.querySelector("[data-website-scan-modal]");
+
+		function showScanModal() {
+			scanModal?.removeAttribute("hidden");
+		}
+
+		function hideScanModal() {
+			scanModal?.setAttribute("hidden", "");
+		}
+
+		async function applyWebsiteContext(scanId, fields) {
+			if (applyStatus) applyStatus.textContent = "Applying approved website context...";
+			const response = await fetch("/api/website-context/apply", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ scan_id: scanId, fields }),
+			});
+			const payload = await response.json();
+			if (!response.ok || !payload.ok) throw new Error(payload.message || "Website context could not be applied.");
+			return payload;
+		}
+
+		document.querySelectorAll("[data-website-apply-field]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const field = button.getAttribute("data-website-apply-field");
+				const scanId = button.getAttribute("data-website-apply-scan");
+				if (!field || !scanId) return;
+				try {
+					const payload = await applyWebsiteContext(scanId, [field]);
+					if (applyStatus) applyStatus.textContent = `Applied: ${payload.applied_fields.join(", ")}. Reloading...`;
+					window.bdlpNavigateStable("/persona-builder/website-context/?applied=1");
+				} catch (error) {
+					if (applyStatus) applyStatus.textContent = error instanceof Error ? error.message : "Website context could not be applied.";
+				}
+			});
+		});
+
+		document.querySelector("[data-website-apply-all]")?.addEventListener("click", async (event) => {
+			const scanId = event.currentTarget?.getAttribute("data-website-apply-all");
+			const fields = Array.from(document.querySelectorAll("[data-website-apply-field]"))
+				.filter((button) => !(button instanceof HTMLButtonElement) || !button.disabled)
+				.map((button) => button.getAttribute("data-website-apply-field"))
+				.filter(Boolean);
+			if (!scanId || fields.length === 0) return;
+			try {
+				const payload = await applyWebsiteContext(scanId, fields);
+				if (applyStatus) applyStatus.textContent = `Applied: ${payload.applied_fields.join(", ")}. Reloading...`;
+				window.bdlpNavigateStable("/persona-builder/website-context/?applied=1");
+			} catch (error) {
+				if (applyStatus) applyStatus.textContent = error instanceof Error ? error.message : "Website context could not be applied.";
+			}
+		});
+
+		form?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(form instanceof HTMLFormElement)) return;
+			const data = new FormData(form);
+			if (status) status.textContent = "Website is being scraped for context, please wait.";
+			if (submit instanceof HTMLButtonElement) {
+				submit.disabled = true;
+				submit.textContent = "Scanning website...";
+			}
+			showScanModal();
+
+			try {
+				const response = await fetch("/api/website-context/scrape", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						domain: data.get("domain"),
+					}),
+				});
+				const payload = await response.json();
+				if (!response.ok || !payload.ok) {
+					throw new Error(payload.scan?.error || payload.message || "Website context scan failed.");
+				}
+				window.bdlpNavigateStable("/persona-builder/website-context/?scraped=1");
+			} catch (error) {
+				hideScanModal();
+				if (status) status.textContent = error instanceof Error ? error.message : "Website context scan failed.";
+				if (submit instanceof HTMLButtonElement) {
+					submit.disabled = false;
+					submit.textContent = "Run Website Context Scan";
+				}
+			}
+		});
+	</script>
+</AppShell>

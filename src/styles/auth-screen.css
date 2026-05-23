@@ -1,0 +1,165 @@
+html,
+body {
+	margin: 0;
+	min-height: 100%;
+	background: #f0f0f1;
+	color: #1d2327;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.bdlp-login-body {
+	min-height: 100vh;
+}
+
+.bdlp-login-screen {
+	min-height: 100vh;
+	display: grid;
+	place-items: start center;
+	padding: 56px 18px 32px;
+	box-sizing: border-box;
+}
+
+.bdlp-login-wrap {
+	width: min(100%, 360px);
+}
+
+.bdlp-login-brand {
+	display: grid;
+	justify-items: center;
+	gap: 12px;
+	margin: 0 0 22px;
+	text-align: center;
+}
+
+.bdlp-login-mark {
+	display: grid;
+	place-items: center;
+	width: 84px;
+	height: 84px;
+	background: #ffffff;
+	border: 1px solid #c3c4c7;
+	color: var(--bdlp-brand-primary, #1e3a8a);
+	font-size: 34px;
+	font-weight: 700;
+	line-height: 1;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.bdlp-login-brand h1 {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 500;
+	line-height: 1.25;
+	color: #3c434a;
+}
+
+.bdlp-login-card {
+	display: grid;
+	gap: 18px;
+	padding: 26px 24px 24px;
+	background: #ffffff;
+	border: 1px solid #c3c4c7;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+	box-sizing: border-box;
+}
+
+.bdlp-login-card h2 {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 500;
+	line-height: 1.3;
+	color: #1d2327;
+}
+
+.bdlp-login-card label {
+	display: grid;
+	gap: 7px;
+}
+
+.bdlp-login-card span {
+	font-size: 14px;
+	line-height: 1.5;
+	color: #1d2327;
+}
+
+.bdlp-login-card input {
+	width: 100%;
+	min-height: 42px;
+	padding: 8px 10px;
+	border: 1px solid #8c8f94;
+	border-radius: 4px;
+	background: #ffffff;
+	color: #2c3338;
+	font-size: 18px;
+	line-height: 1.33333333;
+	box-sizing: border-box;
+}
+
+.bdlp-login-card input:focus {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+	outline: 2px solid transparent;
+}
+
+.bdlp-login-card button {
+	justify-self: end;
+	min-height: 34px;
+	padding: 0 14px;
+	border: 2px solid var(--bdlp-brand-primary, #2271b1);
+	border-radius: 3px;
+	background: var(--bdlp-brand-primary, #2271b1);
+	color: #ffffff;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 2.15384615;
+	cursor: pointer;
+}
+
+.bdlp-login-card button:hover,
+.bdlp-login-card button:focus-visible {
+	background: color-mix(in srgb, var(--bdlp-brand-primary, #2271b1) 88%, #000);
+	border-color: var(--bdlp-brand-primary, #2271b1);
+	outline: 2px solid transparent;
+}
+
+.bdlp-login-card button:disabled {
+	cursor: wait;
+	opacity: 0.72;
+}
+
+.bdlp-login-card p {
+	margin: 0;
+	min-height: 20px;
+	color: #646970;
+	font-size: 13px;
+	line-height: 1.55;
+}
+
+.bdlp-login-links {
+	display: grid;
+	gap: 10px;
+	margin-top: 18px;
+	color: #646970;
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.bdlp-login-links a {
+	color: #50575e;
+	text-decoration: none;
+}
+
+.bdlp-login-links a:hover,
+.bdlp-login-links a:focus-visible {
+	color: #135e96;
+}
+
+@media (max-width: 420px) {
+	.bdlp-login-screen {
+		padding-top: 28px;
+	}
+
+	.bdlp-login-card {
+		padding: 22px 18px;
+	}
+}

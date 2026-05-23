@@ -1,0 +1,17 @@
+node_modules
+dist
+.astro
+data
+public/uploads
+ai-video-worker
+tools/n8n-master
+tools/node-v24.15.0-win-x64
+.wordpress-sandbox
+.codex*
+.vscode
+n8n-local/data
+*.log
+*.err
+*.out
+.env
+.env.production

@@ -1,0 +1,839 @@
+---
+import FormField from "../components/FormField.astro";
+import SupportCard from "../components/SupportCard.astro";
+import TabButton from "../components/TabButton.astro";
+import AppShell from "../layouts/AppShell.astro";
+import {
+	brandStyle,
+	contextQualityReport,
+	profileCompletion,
+	textToPoints,
+	type BusinessProfile,
+} from "../data/bdlp";
+import { getBusinessProfile } from "../server/business-profile-db";
+import { getMediaAssets, getMediaAssetsByIds } from "../server/media-db";
+
+type FieldConfig = {
+	name: keyof BusinessProfile;
+	label: string;
+	description: string;
+	type?: "text" | "textarea" | "color";
+	rows?: number;
+};
+
+const profile = getBusinessProfile();
+const quality = contextQualityReport(profile);
+const completion = profileCompletion(profile);
+const contextVersions = profile.context_version_label ? 1 : 0;
+const contextAttachments = getMediaAssetsByIds(profile.research_attachment_ids);
+const imageAssets = getMediaAssets(200).filter((asset) => /^image\//i.test(asset.mime_type));
+const selectedLogoAsset = imageAssets.find((asset) => asset.id === profile.logo_dark_id);
+
+const contextFields: FieldConfig[] = [
+	{
+		name: "business_name",
+		label: "Business Name",
+		description: "The business or brand name shown across the app.",
+	},
+	{
+		name: "short_description",
+		label: "Short Business Description",
+		description: "A concise description of what the business does, who it helps, and the main outcome it creates.",
+		type: "textarea",
+	},
+	{
+		name: "industry",
+		label: "Industry",
+		description: "The market or niche the scraper should analyze later.",
+	},
+	{
+		name: "target_region",
+		label: "Target Region",
+		description: "The main geography for research, audience context, and content planning.",
+	},
+	{
+		name: "offer_summary",
+		label: "Offer Summary",
+		description: "Describe what the business sells, why it matters, and what outcome buyers should expect.",
+		type: "textarea",
+	},
+	{
+		name: "differentiation",
+		label: "Differentiation",
+		description: "What makes this approach meaningfully different from the alternatives buyers already see?",
+		type: "textarea",
+	},
+	{
+		name: "proof_assets",
+		label: "Proof Assets",
+		description: "List the trust signals, examples, case evidence, reviews, certifications, or process assets agents can reference.",
+		type: "textarea",
+	},
+	{
+		name: "market_position",
+		label: "Market Position Statement",
+		description: "One or two lines that explain where this business should sit in the market.",
+		type: "textarea",
+	},
+	{
+		name: "positioning_canvas",
+		label: "Positioning Canvas",
+		description:
+			"Use a simple structure: we help [target] who struggle with [problem] achieve [outcome] without [frustration], unlike [alternative].",
+		type: "textarea",
+	},
+];
+
+const targetingFields: FieldConfig[] = [
+	{
+		name: "business_goals",
+		label: "Business Goals",
+		description: "Explain the business outcomes the system should drive.",
+		type: "textarea",
+	},
+	{
+		name: "ideal_customer_profile",
+		label: "Ideal Customer Profile",
+		description: "Describe the best-fit prospect or account.",
+		type: "textarea",
+	},
+	{
+		name: "target_segments",
+		label: "Target Segments",
+		description: "Break the ICP into searchable groups, service categories, verticals, or account types.",
+		type: "textarea",
+	},
+	{
+		name: "buying_committee",
+		label: "Buying Committee Map",
+		description:
+			"Map economic buyers, operational influencers, technical gatekeepers, external influencers, and what each person cares about.",
+		type: "textarea",
+	},
+	{
+		name: "brand_voice",
+		label: "Brand Voice",
+		description: "Describe the tone the local AI should use when generating content.",
+		type: "textarea",
+	},
+];
+
+const icpFields: FieldConfig[] = [
+	{
+		name: "best_fit_customers",
+		label: "Best-Fit Customers",
+		description: "The exact accounts or buyers the system should prioritize.",
+		type: "textarea",
+	},
+	{
+		name: "acceptable_fit_customers",
+		label: "Acceptable-Fit Customers",
+		description: "Prospects that may be worthwhile but should not outrank best-fit accounts.",
+		type: "textarea",
+	},
+	{
+		name: "bad_fit_customers",
+		label: "Bad-Fit Customers",
+		description: "Accounts the system should avoid even if they match the broad industry.",
+		type: "textarea",
+	},
+	{
+		name: "must_have_signals",
+		label: "Must-Have Signals",
+		description: "Evidence a market, competitor, or buyer pattern should show before it becomes a priority.",
+		type: "textarea",
+	},
+	{
+		name: "nice_to_have_signals",
+		label: "Nice-To-Have Signals",
+		description: "Evidence that increases priority but is not required.",
+		type: "textarea",
+	},
+	{
+		name: "needs_review_signals",
+		label: "Needs-Review Signals",
+		description:
+			"Ambiguous signs that should be checked manually before the system treats them as important.",
+		type: "textarea",
+	},
+];
+
+const proofFields: FieldConfig[] = [
+	{
+		name: "case_studies",
+		label: "Case Studies And Examples",
+		description: "Add short case notes, examples, before/after wins, screenshots to find, or proof stories.",
+		type: "textarea",
+	},
+	{
+		name: "common_objections",
+		label: "Common Objections",
+		description: "List concerns buyers may raise so research, personas, and content can answer them early.",
+		type: "textarea",
+	},
+	{
+		name: "context_assumptions",
+		label: "Known Assumptions",
+		description: "List what the system is assuming so the research brief can separate fact from inference.",
+		type: "textarea",
+	},
+	{
+		name: "context_version_label",
+		label: "Context Version Label",
+		description: "Example: Dental growth context v1, Enterprise SaaS repositioning v2.",
+	},
+];
+
+const researchFields: FieldConfig[] = [
+	{
+		name: "lead_search_territories",
+		label: "Market Areas",
+		description: "List cities, suburbs, regions, territories, or market pockets. One per line is best for later research.",
+		type: "textarea",
+	},
+	{
+		name: "lead_source_channels",
+		label: "Research Source Channels",
+		description:
+			"Where should the system look first: business websites, directories, associations, marketplaces, review sites, competitor pages, or local search results?",
+		type: "textarea",
+	},
+	{
+		name: "lead_signal_taxonomy",
+		label: "Market Signal Taxonomy",
+		description: "Define fit, pain, intent, trust, urgency, and ignore signal types the scraper should tag later.",
+		type: "textarea",
+	},
+	{
+		name: "buying_triggers",
+		label: "Buying Triggers And Visible Signals",
+		description: "List observable clues that suggest this audience may care about the offer now.",
+		type: "textarea",
+	},
+	{
+		name: "qualification_rules",
+		label: "Priority Rules",
+		description: "Define what should be treated as important or marked for human review.",
+		type: "textarea",
+	},
+	{
+		name: "disqualification_rules",
+		label: "Ignore Rules",
+		description: "Define what should be ignored so the system does not waste research and content planning time.",
+		type: "textarea",
+	},
+	{
+		name: "research_questions",
+		label: "Research Questions",
+		description: "List what the Business Info Scraper should answer before personas and content are generated.",
+		type: "textarea",
+	},
+];
+
+const brandFields: FieldConfig[] = [
+	{
+		name: "brand_primary",
+		label: "Primary Color",
+		description: "",
+		type: "color",
+	},
+	{
+		name: "brand_secondary",
+		label: "Secondary Color",
+		description: "",
+		type: "color",
+	},
+];
+---
+
+<AppShell
+	active="business-overview"
+	eyebrow="Business Source Of Truth"
+	title="Business Context"
+	intro="Capture the stable business facts, audience rules, research inputs, and brand identity once so scraping, personas, and marketing automation work from the same foundation."
+>
+	<form class="bdlp-business-form" data-business-context-form>
+		<div class="bdlp-tab-shell" data-tab-group data-tab-default="context">
+			<div class="bdlp-tab-shell-header">
+				<div>
+					<h2>Business Context Workspace</h2>
+					<p class="bdlp-card-copy">
+						Business context, audience rules, research inputs, and brand identity are related, but each one needs its own editing space.
+					</p>
+				</div>
+				<div class="bdlp-tab-list" role="tablist" aria-label="Business overview sections">
+					<TabButton tab="context" label="Business Context" description="Company, industry, region, and offer." active />
+					<TabButton tab="targeting" label="Audience & Voice" description="Goals, ideal audience, and tone." />
+					<TabButton tab="intelligence" label="Context Intelligence" description="Positioning, proof, ICP matrix, and readiness." />
+					<TabButton tab="lead-criteria" label="Research Inputs" description="Markets, triggers, sources, and ignore rules." />
+					<TabButton tab="context-files" label="Context Files" description="Upload documents as AI business context." />
+					<TabButton tab="white-label" label="Brand Assets" description="Colors, logos, and browser identity." />
+				</div>
+			</div>
+
+			<section class="bdlp-tab-panel is-active" data-tab-panel="context">
+				<section class="bdlp-business-hero bdlp-business-context-hero" style={brandStyle(profile)}>
+					<div>
+						<p class="bdlp-agent-eyebrow">What This Tab Owns</p>
+						<h2>{profile.business_name || "Your Business Profile"}</h2>
+						<p class="bdlp-agent-intro">
+							This is the plain business truth: who the company is, what it sells, where it operates, and which market it belongs to.
+						</p>
+					</div>
+					<div class="bdlp-stat-grid">
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{completion}%</span>
+							<span class="bdlp-stat-label">Profile Completion</span>
+						</div>
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{quality.score}%</span>
+							<span class="bdlp-stat-label">Context Quality</span>
+						</div>
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{textToPoints(profile.business_goals).length}</span>
+							<span class="bdlp-stat-label">Business Goals</span>
+						</div>
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{textToPoints(profile.qualification_rules).length}</span>
+							<span class="bdlp-stat-label">Research Rules</span>
+						</div>
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{textToPoints(profile.lead_search_territories).length}</span>
+							<span class="bdlp-stat-label">Market Areas</span>
+						</div>
+					</div>
+				</section>
+
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-form-card">
+						<div class="bdlp-section-heading">
+							<h3>Business Context</h3>
+							<p>These stable inputs are inherited by the business info scraper, persona builder, and content generator.</p>
+						</div>
+						{contextFields.map((field) => (
+							<FormField {...field} value={String(profile[field.name] ?? "")} />
+						))}
+					</section>
+
+					<SupportCard
+						title="Boundary"
+						copy="Business Context gives the scraper clean facts to interpret. It should not store the research findings themselves."
+						items={[
+							"Owns stable business facts.",
+							"Feeds the scraper, persona builder, and content generator.",
+							"Keeps competitor/source collection on the Business Info Scraper page.",
+						]}
+					/>
+				</div>
+			</section>
+
+			<section class="bdlp-tab-panel" data-tab-panel="targeting" hidden>
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-form-card">
+						<div class="bdlp-section-heading">
+							<h3>Audience And Voice</h3>
+							<p>These fields define who the content is for and how the system should sound when it communicates.</p>
+						</div>
+						{targetingFields.map((field) => (
+							<FormField {...field} value={String(profile[field.name] ?? "")} />
+						))}
+					</section>
+
+					<SupportCard
+						title="How Research Uses This"
+						copy="The scraper should not ask for these facts again. It should compare them against the market and produce interpretation."
+						items={[
+							"Goals decide which findings matter.",
+							"ICP keeps research and content buyer-specific.",
+							"Voice guides messaging recommendations.",
+						]}
+					/>
+				</div>
+			</section>
+
+			<section class="bdlp-tab-panel" data-tab-panel="intelligence" hidden>
+				<section class="bdlp-workspace-panel bdlp-insight-banner">
+					<div class="bdlp-section-heading">
+						<h3>Context Quality Score</h3>
+						<p>This grades whether the profile is strong enough to produce useful research, personas, content strategy, and market interpretation. Aim for 100% before scaling AI content.</p>
+					</div>
+					<div class="bdlp-inline-stat-row">
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Quality</span>
+							<strong>{quality.score}%</strong>
+							<p>{quality.level}</p>
+						</div>
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Context Versions</span>
+							<strong>{contextVersions}</strong>
+							<p>{profile.context_version_label || "Current context is unlabeled."}</p>
+						</div>
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Gaps</span>
+							<strong>{quality.gaps.length}</strong>
+							<p>Fix these before large-scale scraping.</p>
+						</div>
+					</div>
+					<div class="bdlp-research-snapshot-grid">
+						{quality.sections.map((section) => (
+							<div class="bdlp-signal-card">
+								<span class="bdlp-chip">{section.status}</span>
+								<h3>{section.label}</h3>
+								<p class="bdlp-panel-copy">
+									{section.filled}/{section.total} fields complete. Score {section.score}/{section.max}.
+								</p>
+								<p class="bdlp-card-copy">{section.guidance}</p>
+							</div>
+						))}
+					</div>
+				</section>
+
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-form-card">
+						<div class="bdlp-section-heading">
+							<h3>ICP / Anti-ICP Matrix</h3>
+							<p>This turns broad targeting into practical priority, review, and ignore logic before any source is scraped.</p>
+						</div>
+						{icpFields.map((field) => (
+							<FormField {...field} value={String(profile[field.name] ?? "")} />
+						))}
+					</section>
+
+					<section class="bdlp-form-card">
+						<div class="bdlp-section-heading">
+							<h3>Proof, Objections, And Versioning</h3>
+							<p>This gives research and generated content believable support while preserving context history for later reporting.</p>
+						</div>
+						{proofFields.map((field) => (
+							<FormField {...field} value={String(profile[field.name] ?? "")} />
+						))}
+					</section>
+				</div>
+			</section>
+
+			<section class="bdlp-tab-panel" data-tab-panel="lead-criteria" hidden>
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-form-card">
+						<div class="bdlp-section-heading">
+							<h3>Scraper Research Inputs</h3>
+							<p>These fields turn business context into practical source, market, and signal instructions for better research.</p>
+						</div>
+						{researchFields.map((field) => (
+							<FormField {...field} value={String(profile[field.name] ?? "")} />
+						))}
+					</section>
+
+					<SupportCard
+						title="Research Quality Standard"
+						copy="Strong research inputs explain who the audience is, where to look, what visible evidence matters, and what should be filtered out early."
+						items={[
+							"Market areas keep research local and relevant.",
+							"Buying triggers help the system find urgency, not just broad topics.",
+							"Ignore rules protect content and persona quality.",
+						]}
+					/>
+				</div>
+			</section>
+
+			<section class="bdlp-tab-panel" data-tab-panel="context-files" hidden>
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-form-card">
+						<div class="bdlp-section-heading">
+							<h3>Business Context Documents</h3>
+							<p>Upload pitch decks, service sheets, PDFs, notes, case studies, CSVs, or research files. Saved files are referenced by the AI as Business Context.</p>
+						</div>
+						<input type="hidden" name="research_attachment_ids" value={JSON.stringify(profile.research_attachment_ids)} data-context-attachment-ids />
+						<div class="bdlp-context-upload-box">
+							<label class="bdlp-context-upload-drop">
+								<span>Choose documents</span>
+								<small>Multiple files supported. PDF, TXT, MD, CSV, DOCX, and common images are stored in the media library.</small>
+								<input type="file" multiple data-context-file-input accept=".pdf,.txt,.md,.csv,.docx,image/*" />
+							</label>
+							<button type="button" class="button" data-context-upload-button>Add Uploads</button>
+						</div>
+						<p class="bdlp-card-copy" data-context-upload-status></p>
+						<div class="bdlp-context-file-list" data-context-file-list>
+							{contextAttachments.length ? contextAttachments.map((asset) => (
+								<article class="bdlp-context-file-item" data-asset-id={asset.id}>
+									<div>
+										<strong>{asset.original_name || asset.filename}</strong>
+										<span>{asset.mime_type} / {Math.round(asset.size / 1024)} KB</span>
+									</div>
+									<a href={asset.url} target="_blank" rel="noreferrer">Preview</a>
+									<button type="button" aria-label={`Remove ${asset.original_name || asset.filename}`} data-remove-context-file>&times;</button>
+								</article>
+							)) : (
+								<p class="bdlp-empty-copy" data-context-empty-files>No business context documents attached yet.</p>
+							)}
+						</div>
+					</section>
+
+					<SupportCard
+						title="How AI Uses Files"
+						copy="These uploads are saved as media assets, then referenced by ID in Business Context. Text files are excerpted directly; PDFs use best-effort text extraction; other file types are still listed as source material for human review."
+						items={[
+							"Use this for company decks, service notes, proof assets, and offer documents.",
+							"Attach more files any time without replacing the current context.",
+							"Remove a file from this list before saving if it should not guide generation.",
+						]}
+					/>
+				</div>
+			</section>
+
+			<section class="bdlp-tab-panel" data-tab-panel="white-label" hidden>
+				<section class="bdlp-business-hero" style={brandStyle(profile)}>
+					<div>
+						<p class="bdlp-agent-eyebrow">Brand Identity</p>
+						<h2>{profile.business_name || "Brand Identity"}</h2>
+						<p class="bdlp-agent-intro">
+							Brand settings are part of the business profile because they control how the workspace, newsletters, and content previews represent the company.
+						</p>
+					</div>
+					<div class="bdlp-brand-preview">
+						<div class="bdlp-brand-preview-mark">
+							<span>{(profile.business_name || "B").slice(0, 1).toUpperCase()}</span>
+						</div>
+						<div>
+							<div class="bdlp-brand-preview-title">{profile.business_name || "Brand Preview"}</div>
+							<div class="bdlp-brand-preview-copy">
+								These settings flow into the app shell, active states, buttons, previews, and browser icon.
+							</div>
+							<div class="bdlp-color-swatches">
+								<span><i style={`background: ${profile.brand_primary}`}></i>{profile.brand_primary}</span>
+								<span><i style={`background: ${profile.brand_secondary}`}></i>{profile.brand_secondary}</span>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-form-card">
+						<div class="bdlp-section-heading">
+							<h3>Brand Colors</h3>
+							<p>These colors influence highlights, active states, and reusable branded surfaces across the app.</p>
+						</div>
+						<div class="bdlp-color-row">
+							{brandFields.map((field) => (
+								<FormField {...field} value={String(profile[field.name] ?? "")} />
+							))}
+						</div>
+
+						<div class="bdlp-stack">
+							<div class="bdlp-section-heading">
+								<h3>Logo And Browser Assets</h3>
+								<p>Choose uploaded image assets for the app and generated content overlays.</p>
+							</div>
+							<div class="bdlp-brand-asset-grid">
+								<label>
+									<span>Logo For Light Backgrounds</span>
+									<select name="logo_dark_id">
+										<option value="">No logo selected</option>
+										{imageAssets.map((asset) => (
+											<option value={asset.id} selected={profile.logo_dark_id === asset.id}>{asset.original_name || asset.filename}</option>
+										))}
+									</select>
+								</label>
+								<label>
+									<span>Logo For Dark Backgrounds</span>
+									<select name="logo_light_id">
+										<option value="">No logo selected</option>
+										{imageAssets.map((asset) => (
+											<option value={asset.id} selected={profile.logo_light_id === asset.id}>{asset.original_name || asset.filename}</option>
+										))}
+									</select>
+								</label>
+								<label>
+									<span>Favicon</span>
+									<select name="favicon_id">
+										<option value="">No favicon selected</option>
+										{imageAssets.map((asset) => (
+											<option value={asset.id} selected={profile.favicon_id === asset.id}>{asset.original_name || asset.filename}</option>
+										))}
+									</select>
+								</label>
+							</div>
+							<div class="bdlp-upload-preview">
+								{selectedLogoAsset ? (
+									<div class="bdlp-upload-thumb">
+										<img src={selectedLogoAsset.url} alt="Selected logo preview" loading="lazy" />
+									</div>
+								) : (
+									<div class="bdlp-upload-thumb is-empty">
+										<span class="bdlp-upload-placeholder">No logo selected yet</span>
+									</div>
+								)}
+								<div class="bdlp-upload-actions">
+									<a class="button" href="/settings/?bdlp_tab=media">Upload Media</a>
+									<p class="bdlp-card-copy">Generated social and blog images will use the selected light-background logo when available.</p>
+								</div>
+							</div>
+						</div>
+					</section>
+
+					<SupportCard
+						title="Brand Asset Role"
+						copy="Branding should keep newsletters, previews, and the workspace recognizable without making each screen feel like a different application."
+						items={[
+							"Primary color powers actions and emphasis.",
+							"Logo assets identify the business in the shell.",
+							"The favicon moves into the Astro public assets layer.",
+						]}
+					/>
+				</div>
+			</section>
+		</div>
+
+		<div class="bdlp-form-actions">
+			<button type="submit" class="button button-primary">Save Business Context</button>
+			<p class="bdlp-card-copy bdlp-save-status" data-save-status aria-live="polite"></p>
+		</div>
+	</form>
+
+	<script>
+		const form = document.querySelector("[data-business-context-form]");
+		const status = document.querySelector("[data-save-status]");
+		const app = document.querySelector(".bdlp-agent-app");
+		const attachmentIdsField = document.querySelector("[data-context-attachment-ids]");
+		const fileInput = document.querySelector("[data-context-file-input]");
+		const uploadButton = document.querySelector("[data-context-upload-button]");
+		const uploadStatus = document.querySelector("[data-context-upload-status]");
+		const fileList = document.querySelector("[data-context-file-list]");
+		let contextAttachmentIds = [];
+
+		function parseAttachmentIds(value) {
+			try {
+				const parsed = JSON.parse(String(value || "[]"));
+				return Array.isArray(parsed) ? parsed.map((id) => String(id || "").trim()).filter(Boolean) : [];
+			} catch {
+				return String(value || "").split(/[,|\n]/).map((id) => id.trim()).filter(Boolean);
+			}
+		}
+
+		function syncAttachmentField() {
+			if (attachmentIdsField instanceof HTMLInputElement) {
+				attachmentIdsField.value = JSON.stringify(contextAttachmentIds);
+			}
+		}
+
+		function removeEmptyFileNotice() {
+			fileList?.querySelector("[data-context-empty-files]")?.remove();
+		}
+
+		function addFilePreview(asset) {
+			if (!fileList || !asset) return;
+			removeEmptyFileNotice();
+			const item = document.createElement("article");
+			item.className = "bdlp-context-file-item";
+			item.dataset.assetId = String(asset.id || "");
+			const sizeKb = Math.round((Number(asset.size) || 0) / 1024);
+			item.innerHTML = `
+				<div>
+					<strong></strong>
+					<span></span>
+				</div>
+				<a target="_blank" rel="noreferrer">Preview</a>
+				<button type="button" aria-label="Remove document" data-remove-context-file>&times;</button>
+			`;
+			const name = asset.original_name || asset.filename || "Uploaded file";
+			item.querySelector("strong").textContent = name;
+			item.querySelector("span").textContent = `${asset.mime_type || "file"} / ${sizeKb} KB`;
+			const link = item.querySelector("a");
+			if (link) link.href = asset.url || "#";
+			fileList.appendChild(item);
+		}
+
+		function applyProfile(profile) {
+			if (!form) return;
+
+			Object.entries(profile || {}).forEach(([key, value]) => {
+				const field = form.querySelector(`[name="${key}"]`);
+				if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
+				field.value = key === "research_attachment_ids" ? JSON.stringify(value || []) : String(value ?? "");
+
+				if (field.type === "color") {
+					const colorLabel = form.querySelector(`[data-color-value="${key}"]`);
+					if (colorLabel) colorLabel.textContent = field.value;
+				}
+			});
+			contextAttachmentIds = parseAttachmentIds(profile?.research_attachment_ids ? JSON.stringify(profile.research_attachment_ids) : attachmentIdsField?.value);
+			syncAttachmentField();
+
+			const primary = form.querySelector('[name="brand_primary"]');
+			const secondary = form.querySelector('[name="brand_secondary"]');
+			if (primary instanceof HTMLInputElement && secondary instanceof HTMLInputElement && app instanceof HTMLElement) {
+				app.style.setProperty("--bdlp-brand-primary", primary.value);
+				app.style.setProperty("--bdlp-brand-secondary", secondary.value);
+			}
+		}
+
+		async function loadProfile() {
+			try {
+				const response = await fetch("/api/business-profile");
+				if (!response.ok) throw new Error("Profile request failed.");
+				const payload = await response.json();
+				applyProfile(payload.profile);
+			} catch {
+				if (status) {
+					status.textContent = "Could not refresh Business Context from SQLite. Showing the server-rendered values.";
+				}
+			}
+		}
+
+		loadProfile();
+
+		form?.addEventListener("input", (event) => {
+			const target = event.target;
+			if (!(target instanceof HTMLInputElement) || target.type !== "color" || !(app instanceof HTMLElement)) return;
+			if (target.name === "brand_primary") app.style.setProperty("--bdlp-brand-primary", target.value);
+			if (target.name === "brand_secondary") app.style.setProperty("--bdlp-brand-secondary", target.value);
+		});
+
+		fileList?.addEventListener("click", (event) => {
+			const button = event.target instanceof HTMLElement ? event.target.closest("[data-remove-context-file]") : null;
+			if (!button) return;
+			const item = button.closest("[data-asset-id]");
+			const id = item?.getAttribute("data-asset-id") || "";
+			contextAttachmentIds = contextAttachmentIds.filter((assetId) => assetId !== id);
+			syncAttachmentField();
+			item?.remove();
+			if (fileList && !fileList.querySelector("[data-asset-id]")) {
+				const empty = document.createElement("p");
+				empty.className = "bdlp-empty-copy";
+				empty.dataset.contextEmptyFiles = "1";
+				empty.textContent = "No business context documents attached yet.";
+				fileList.appendChild(empty);
+			}
+		});
+
+		uploadButton?.addEventListener("click", async () => {
+			if (!(fileInput instanceof HTMLInputElement) || !fileInput.files?.length) {
+				if (uploadStatus) uploadStatus.textContent = "Choose one or more files first.";
+				return;
+			}
+			const formData = new FormData();
+			Array.from(fileInput.files).forEach((file) => formData.append("files", file));
+			formData.append("source", "business-context");
+			if (uploadStatus) uploadStatus.textContent = "Uploading business context documents...";
+			if (uploadButton instanceof HTMLButtonElement) uploadButton.disabled = true;
+			try {
+				const response = await fetch("/api/media", { method: "POST", body: formData });
+				const payload = await response.json();
+				if (!response.ok || !payload.ok) throw new Error(payload.message || "Upload failed.");
+				const assets = Array.isArray(payload.assets) ? payload.assets : [payload.asset].filter(Boolean);
+				for (const asset of assets) {
+					if (!contextAttachmentIds.includes(asset.id)) contextAttachmentIds.push(asset.id);
+					addFilePreview(asset);
+				}
+				syncAttachmentField();
+				fileInput.value = "";
+				if (uploadStatus) uploadStatus.textContent = `${assets.length} document${assets.length === 1 ? "" : "s"} added. Save Business Context to keep these references.`;
+			} catch (error) {
+				if (uploadStatus) uploadStatus.textContent = error instanceof Error ? error.message : "Could not upload documents.";
+			} finally {
+				if (uploadButton instanceof HTMLButtonElement) uploadButton.disabled = false;
+			}
+		});
+
+		form?.addEventListener("submit", (event) => {
+			event.preventDefault();
+			if (!(form instanceof HTMLFormElement)) return;
+
+			syncAttachmentField();
+			const payload = Object.fromEntries(new FormData(form).entries());
+			if (status) {
+				status.textContent = "Saving Business Context to SQLite...";
+			}
+
+			fetch("/api/business-profile", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify(payload),
+			})
+				.then(async (response) => {
+					const result = await response.json();
+					if (!response.ok || !result.ok) {
+						throw new Error(result.message || "Save failed.");
+					}
+					applyProfile(result.profile);
+					if (status) {
+						status.textContent = "Business Context saved to SQLite. Refresh to recalculate the score cards.";
+					}
+				})
+				.catch((error) => {
+					if (status) {
+						status.textContent = error instanceof Error ? error.message : "Could not save Business Context.";
+					}
+				});
+		});
+	</script>
+
+	<style>
+		.bdlp-context-upload-box {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 12px;
+			align-items: stretch;
+		}
+		.bdlp-context-upload-drop {
+			display: grid;
+			gap: 6px;
+			padding: 16px;
+			border: 1px dashed var(--bdlp-border-strong);
+			border-radius: 8px;
+			background: var(--bdlp-surface-2);
+			cursor: pointer;
+		}
+		.bdlp-context-upload-drop span {
+			font-weight: 800;
+		}
+		.bdlp-context-upload-drop small,
+		.bdlp-context-file-item span {
+			color: var(--bdlp-text-muted);
+		}
+		.bdlp-context-file-list {
+			display: grid;
+			gap: 10px;
+			margin-top: 14px;
+		}
+		.bdlp-context-file-item {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto 34px;
+			gap: 10px;
+			align-items: center;
+			padding: 10px 12px;
+			border: 1px solid var(--bdlp-border-soft);
+			border-radius: 8px;
+			background: var(--bdlp-surface);
+		}
+		.bdlp-context-file-item div {
+			display: grid;
+			gap: 3px;
+			min-width: 0;
+		}
+		.bdlp-context-file-item strong,
+		.bdlp-context-file-item span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.bdlp-context-file-item button {
+			width: 30px;
+			height: 30px;
+			border: 0;
+			border-radius: 999px;
+			background: #dc2626;
+			color: #fff;
+			font-size: 20px;
+			line-height: 1;
+			cursor: pointer;
+		}
+		@media (max-width: 760px) {
+			.bdlp-context-upload-box,
+			.bdlp-context-file-item {
+				grid-template-columns: 1fr;
+			}
+		}
+	</style>
+</AppShell>

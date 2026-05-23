@@ -1,0 +1,594 @@
+---
+import TabButton from "../components/TabButton.astro";
+import AppShell from "../layouts/AppShell.astro";
+import { getAiVideoJobs } from "../server/ai-video-db";
+import { getAiVideoModelStatus, getAiVideoSourceStatus, getComfyUiHealth, getComfyUiUrl, isAiVideoGenerationPaused } from "../server/ai-video-stack";
+
+const sources = getAiVideoSourceStatus();
+const modelStatus = getAiVideoModelStatus();
+const videoPaused = isAiVideoGenerationPaused();
+const health = await getComfyUiHealth();
+const jobs = getAiVideoJobs(8);
+const latestRenderableJob = jobs.find((job) => job.status === "render_queued") || jobs[0];
+const stackRows = [
+	["Strategy + persona + post idea", "Kimi / local LLM"],
+	["Prompt generation", "Kimi / local LLM"],
+	["Image generation", "ComfyUI + Flux"],
+	["Short video", "ComfyUI + Wan 2.2"],
+	["Upscale/export", "ComfyUI upscaler workflow"],
+	["Scheduling", "BDLP Content Calendar"],
+];
+---
+
+<AppShell
+	active="ai-video-studio"
+	eyebrow="Visual AI Lab"
+	title="Video Studio Paused"
+	intro="Video generation is parked while text and image production are refined."
+>
+	{videoPaused && (
+		<section class="bdlp-workspace-panel">
+			<div class="bdlp-section-heading">
+				<h2>Video Is Paused</h2>
+				<p>Production focus is now text quality, review flow, and image-ready prompts.</p>
+			</div>
+			<div class="bdlp-lead-console-actions">
+				<a class="button button-primary" href="/kimi-workspace/">Open AI Writer</a>
+				<a class="button" href="/content-calendar/">Open Review</a>
+			</div>
+		</section>
+	)}
+
+	<div class="bdlp-tab-shell bdlp-video-tabs" data-tab-group data-tab-default="generate" data-initial-video-job-id={latestRenderableJob?.id || ""} hidden={videoPaused}>
+		<div class="bdlp-tab-shell-header">
+			<div>
+				<h2>{videoPaused ? "Video Paused" : "Prompt To Video"}</h2>
+				<p class="bdlp-card-copy">
+					{videoPaused ? "Use this page only as a reference until video is switched back on." : "One prompt goes in. One video result comes out."}
+				</p>
+			</div>
+			<div class="bdlp-tab-list" role="tablist" aria-label="AI video studio sections">
+				<TabButton tab="generate" label="Generate" description="Prompt, render, and view the video." active />
+				<TabButton tab="workflow" label="Prompt Package" description="Strategy, image prompt, motion prompt." />
+				<TabButton tab="setup" label="Setup" description="ComfyUI, models, and local stack." />
+				<TabButton tab="history" label="History" description="Saved video jobs." />
+			</div>
+		</div>
+
+		<section class="bdlp-tab-panel is-active" data-tab-panel="generate">
+			<div class="bdlp-video-generate-layout">
+				<section class="bdlp-workspace-panel bdlp-video-prompt-panel">
+					<div class="bdlp-section-heading">
+						<h3>Video Prompt</h3>
+						<p>{videoPaused ? "Video creation is disabled for the current MVP pass." : "Describe the short video you want."}</p>
+					</div>
+					<form class="bdlp-business-form bdlp-video-form" data-video-form>
+						<label class="bdlp-lead-console-field bdlp-video-main-prompt">
+							<span>Prompt</span>
+							<textarea
+								name="campaign_goal"
+								rows="7"
+								placeholder="Example: Create a helpful short video showing why agencies should fix shared inbox ownership before client messages start slipping through the cracks."
+								required
+							></textarea>
+						</label>
+
+						<details class="bdlp-video-advanced-options">
+							<summary>Video settings</summary>
+							<div class="bdlp-form-grid">
+								<label class="bdlp-lead-console-field">
+									<span>Platform</span>
+									<select name="platform">
+										<option value="linkedin">LinkedIn</option>
+										<option value="threads">Threads</option>
+										<option value="x">Twitter / X</option>
+										<option value="newsletter">Newsletter embed</option>
+									</select>
+								</label>
+								<label class="bdlp-lead-console-field">
+									<span>Aspect Ratio</span>
+									<select name="aspect_ratio">
+										<option value="9:16">9:16 vertical</option>
+										<option value="1:1">1:1 square</option>
+										<option value="16:9">16:9 wide</option>
+									</select>
+								</label>
+								<label class="bdlp-lead-console-field">
+									<span>Duration</span>
+									<select name="duration_seconds">
+										<option value="8">8 seconds</option>
+										<option value="12">12 seconds</option>
+										<option value="16">16 seconds</option>
+										<option value="20">20 seconds</option>
+									</select>
+								</label>
+								<label class="bdlp-lead-console-field">
+									<span>Reference Mode</span>
+									<select name="reference_mode">
+										<option value="brand">Brand context</option>
+										<option value="website">Website context</option>
+										<option value="uploaded">Uploaded reference image later</option>
+										<option value="none">No reference</option>
+									</select>
+								</label>
+							</div>
+							<label class="bdlp-lead-console-field">
+								<span>Visual Style</span>
+								<input type="text" name="visual_style" value="cinematic, clean, realistic, premium but human" />
+							</label>
+						</details>
+
+						<div class="bdlp-lead-console-actions">
+							<button
+								type="submit"
+								class="button button-primary"
+								disabled={videoPaused || !modelStatus.ready_for_video}
+								title={videoPaused ? "Video generation is paused." : modelStatus.ready_for_video ? "Queue a Wan2.2 MP4 test render in ComfyUI." : "Video model weights are not ready yet."}
+							>
+								Generate Test Video
+							</button>
+							<button type="button" class="button" data-build-preview disabled={videoPaused}>Build Prompt Package Only</button>
+							<button type="button" class="button" data-comfyui-health>Check ComfyUI</button>
+						</div>
+						<p class="bdlp-card-copy" data-video-status aria-live="polite">{modelStatus.ready_for_video ? health.message : modelStatus.message}</p>
+					</form>
+				</section>
+
+				<section class="bdlp-workspace-panel bdlp-video-result-panel">
+					<div class="bdlp-section-heading">
+						<h3>Generated Video</h3>
+						<p>The finished MP4 appears here when ComfyUI completes the render.</p>
+					</div>
+					<div class="bdlp-video-result-stage" data-video-result-stage>
+						<div class="bdlp-video-result-empty" data-video-result-empty>
+							<strong>No video generated yet.</strong>
+							<span>Enter a prompt and click Generate Test Video.</span>
+						</div>
+						<div class="bdlp-video-result-media" data-video-result-media hidden></div>
+					</div>
+					<div class="bdlp-lead-console-actions">
+						<button type="button" class="button" data-check-render disabled>Check Video Render</button>
+						<a class="button" href={getComfyUiUrl()} target="_blank" rel="noreferrer">Open ComfyUI</a>
+					</div>
+					<p class="bdlp-card-copy" data-video-run-status aria-live="polite">
+						{latestRenderableJob ? `Latest saved job: ${latestRenderableJob.campaign_goal}` : "Waiting for the first video job."}
+					</p>
+				</section>
+			</div>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="workflow" hidden>
+			<section class="bdlp-workspace-panel" data-video-output-panel>
+				<div class="bdlp-section-heading">
+					<h3>Prompt Package</h3>
+					<p>These prompts are saved with each job and used by ComfyUI when rendering.</p>
+				</div>
+				<div class="bdlp-video-output-grid">
+					<article>
+						<span>Strategy Prompt</span>
+						<pre data-video-strategy></pre>
+					</article>
+					<article>
+						<span>Image Prompt</span>
+						<pre data-video-image></pre>
+					</article>
+					<article>
+						<span>Motion Prompt</span>
+						<pre data-video-motion></pre>
+					</article>
+					<article>
+						<span>Storyboard</span>
+						<ol data-video-storyboard></ol>
+					</article>
+				</div>
+				<details class="bdlp-video-workflow-json">
+					<summary>ComfyUI workflow blueprint JSON</summary>
+					<pre data-video-json></pre>
+				</details>
+				<div class="bdlp-lead-console-actions">
+					<button type="button" class="button" data-send-comfyui disabled>Send Bridge Preview To ComfyUI</button>
+				</div>
+			</section>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="setup" hidden>
+			<section class="bdlp-workspace-panel bdlp-video-hero">
+				<div>
+					<p class="bdlp-agent-eyebrow">Local video worker</p>
+					<h2>{modelStatus.ready_for_video ? "Ready for real test renders." : "Video generation needs setup."}</h2>
+					<p class="bdlp-panel-copy">{modelStatus.message}</p>
+				</div>
+				<div class="bdlp-video-health-grid">
+					<div>
+						<span>ComfyUI API</span>
+						<strong>{health.ok ? "Online" : "Not running"}</strong>
+						<small>{getComfyUiUrl()}</small>
+					</div>
+					<div>
+						<span>Source Zips</span>
+						<strong>{sources.filter((source) => source.present).length}/{sources.length}</strong>
+						<small>ComfyUI / Wan / Flux</small>
+					</div>
+					<div>
+						<span>Worker Install</span>
+						<strong>{sources.filter((source) => source.installed).length}/{sources.length}</strong>
+						<small>ai-video-worker</small>
+					</div>
+					<div>
+						<span>Model Weights</span>
+						<strong>{modelStatus.model_file_count}</strong>
+						<small>{modelStatus.total_model_gb} GB detected</small>
+					</div>
+				</div>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Required Model Folders</h3>
+					<p>Astro is the control plane. ComfyUI is the local render worker.</p>
+				</div>
+				<div class="bdlp-video-model-grid">
+					{modelStatus.required_folders.map((folder) => (
+						<article>
+							<span>{folder.label}</span>
+							<strong>{folder.model_files}</strong>
+							<code>{folder.path}</code>
+						</article>
+					))}
+				</div>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>The Realistic Stack</h3>
+					<p>The page renders one local video test first; later approved social posts can send their prompts here.</p>
+				</div>
+				<div class="bdlp-video-stack-table">
+					{stackRows.map(([layer, tool]) => (
+						<div>
+							<span>{layer}</span>
+							<strong>{tool}</strong>
+						</div>
+					))}
+				</div>
+			</section>
+
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Local Source Files</h3>
+					<p>These are the source files you supplied and the installed worker folders Astro can control locally.</p>
+				</div>
+				<div class="bdlp-video-source-grid">
+					{sources.map((source) => (
+						<article class:list={["bdlp-video-source-card", `is-${source.status}`]}>
+							<div class="bdlp-channel-card-top">
+								<h3>{source.label}</h3>
+								<span class="bdlp-chip">{source.installed ? "Installed" : source.present ? "Zip found" : "Missing"}</span>
+							</div>
+							<p>{source.role}</p>
+							<small>Worker</small>
+							<code>{source.installed_path}</code>
+							<small>Source zip</small>
+							<code>{source.path}</code>
+						</article>
+					))}
+				</div>
+			</section>
+		</section>
+
+		<section class="bdlp-tab-panel" data-tab-panel="history" hidden>
+			<section class="bdlp-workspace-panel">
+				<div class="bdlp-section-heading">
+					<h3>Recent Video Jobs</h3>
+					<p>Load a saved job to inspect its prompt package or check whether its render has finished.</p>
+				</div>
+				{jobs.length === 0 ? (
+					<div class="bdlp-empty-state">
+						<p class="bdlp-panel-copy">No video workflow previews yet.</p>
+					</div>
+				) : (
+					<div class="bdlp-video-job-list">
+						{jobs.map((job) => (
+							<article class={`bdlp-video-job-card is-${job.status}`}>
+								<div class="bdlp-channel-card-top">
+									<h3>{job.campaign_goal}</h3>
+									<span class="bdlp-chip">{job.status.replace(/_/g, " ")}</span>
+								</div>
+								<p>{job.platform} / {job.aspect_ratio} / {job.duration_seconds}s</p>
+								<small>{job.created_at}</small>
+								<div class="bdlp-lead-console-actions">
+									<button type="button" class="button" data-load-video-job={job.id}>Load Job</button>
+								</div>
+							</article>
+						))}
+					</div>
+				)}
+			</section>
+		</section>
+	</div>
+
+	<div class="bdlp-website-scan-modal" data-video-thinking-modal hidden>
+		<div class="bdlp-website-scan-modal-card">
+			<div class="bdlp-website-scan-spinner"></div>
+			<div>
+				<h3>The video machine is thinking, stay with me.</h3>
+				<p>ComfyUI may take several minutes on an 8GB GPU. Please do not click away while the render is being queued or checked.</p>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		const form = document.querySelector("[data-video-form]");
+		const status = document.querySelector("[data-video-status]");
+		const resultEmpty = document.querySelector("[data-video-result-empty]");
+		const resultMedia = document.querySelector("[data-video-result-media]");
+		const strategy = document.querySelector("[data-video-strategy]");
+		const image = document.querySelector("[data-video-image]");
+		const motion = document.querySelector("[data-video-motion]");
+		const storyboard = document.querySelector("[data-video-storyboard]");
+		const json = document.querySelector("[data-video-json]");
+		const modal = document.querySelector("[data-video-thinking-modal]");
+		const sendButton = document.querySelector("[data-send-comfyui]");
+		const previewButton = document.querySelector("[data-build-preview]");
+		const checkRenderButton = document.querySelector("[data-check-render]");
+		const runStatus = document.querySelector("[data-video-run-status]");
+		const healthButton = document.querySelector("[data-comfyui-health]");
+		let activeJobId = "";
+		let pollTimer = 0;
+
+		function setText(node, message) {
+			if (node) node.textContent = message;
+		}
+
+		function setBusy(isBusy) {
+			if (modal) modal.hidden = !isBusy;
+		}
+
+		function activateTab(tabName) {
+			const button = document.querySelector(`[data-tab-target="${tabName}"]`);
+			if (button instanceof HTMLButtonElement) button.click();
+		}
+
+		async function readJson(response) {
+			return response.json().catch(() => ({ ok: false, message: "The server did not return readable JSON." }));
+		}
+
+		function formPayload() {
+			if (!(form instanceof HTMLFormElement)) return {};
+			return Object.fromEntries(new FormData(form).entries());
+		}
+
+		function renderPromptPackage(job) {
+			activeJobId = job.id;
+			const workflow = job.workflow || {};
+			setText(strategy, workflow.strategy_prompt || "");
+			setText(image, workflow.image_prompt || "");
+			setText(motion, workflow.video_prompt || "");
+			setText(json, JSON.stringify(workflow.comfyui_api_prompt || {}, null, 2));
+			if (storyboard) {
+				storyboard.innerHTML = "";
+				(workflow.storyboard || []).forEach((item) => {
+					const li = document.createElement("li");
+					li.textContent = item;
+					storyboard.appendChild(li);
+				});
+			}
+			if (sendButton instanceof HTMLButtonElement) sendButton.disabled = false;
+			if (checkRenderButton instanceof HTMLButtonElement) checkRenderButton.disabled = false;
+		}
+
+		function renderOutputs(outputs) {
+			if (!resultMedia || !resultEmpty) return;
+			resultMedia.innerHTML = "";
+			if (!Array.isArray(outputs) || outputs.length === 0) {
+				resultMedia.hidden = true;
+				resultEmpty.hidden = false;
+				return;
+			}
+			resultEmpty.hidden = true;
+			resultMedia.hidden = false;
+
+			outputs.forEach((output) => {
+				const item = document.createElement("article");
+				item.className = "bdlp-video-result-item";
+				const isVideo = output.media_type === "video" || /\.(mp4|webm|mov|mkv)$/i.test(output.filename || "");
+				if (isVideo) {
+					const video = document.createElement("video");
+					video.controls = true;
+					video.playsInline = true;
+					video.preload = "metadata";
+					video.src = output.url;
+					item.appendChild(video);
+				} else {
+					const img = document.createElement("img");
+					img.src = output.url;
+					img.alt = output.filename || "Generated visual output";
+					item.appendChild(img);
+				}
+				const footer = document.createElement("div");
+				footer.className = "bdlp-video-result-footer";
+				const name = document.createElement("span");
+				name.textContent = output.filename || "Generated output";
+				const link = document.createElement("a");
+				link.href = output.url;
+				link.target = "_blank";
+				link.rel = "noreferrer";
+				link.textContent = "Open file";
+				footer.append(name, link);
+				item.appendChild(footer);
+				resultMedia.appendChild(item);
+			});
+		}
+
+		async function createVideoJob() {
+			const response = await fetch("/api/ai-video/jobs", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(formPayload()),
+			});
+			const result = await readJson(response);
+			if (!response.ok || !result.ok) throw new Error(result.message || "Could not build the prompt package.");
+			renderPromptPackage(result.job);
+			return result.job;
+		}
+
+		async function queueRender(jobId) {
+			const response = await fetch(`/api/ai-video/jobs/${encodeURIComponent(jobId)}/run`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ render_test_video: true }),
+			});
+			const result = await readJson(response);
+			if (!response.ok || !result.ok) throw new Error(result.message || "Could not queue the video render.");
+			renderPromptPackage(result.job);
+			return result.job;
+		}
+
+		async function checkRender(showBusy = false) {
+			if (!activeJobId) {
+				setText(runStatus, "Generate a video first, then check the render.");
+				return;
+			}
+			if (showBusy) setBusy(true);
+			if (checkRenderButton instanceof HTMLButtonElement) checkRenderButton.disabled = true;
+			setText(runStatus, "Checking ComfyUI render status...");
+			try {
+				const response = await fetch(`/api/ai-video/jobs/${encodeURIComponent(activeJobId)}`);
+				const result = await readJson(response);
+				if (result.job) renderPromptPackage(result.job);
+				const render = result.render || {};
+				const outputs = Array.isArray(render.outputs) ? render.outputs : [];
+				renderOutputs(outputs);
+				setText(runStatus, render.message || "Render status checked.");
+				if (render.state === "complete" || outputs.length > 0) {
+					window.clearInterval(pollTimer);
+					pollTimer = 0;
+					setText(status, "Video render finished. The result is ready to view.");
+				}
+			} catch (error) {
+				setText(runStatus, error instanceof Error ? error.message : "Could not check render status.");
+			} finally {
+				if (checkRenderButton instanceof HTMLButtonElement) checkRenderButton.disabled = false;
+				if (showBusy) setBusy(false);
+			}
+		}
+
+		function startPolling() {
+			window.clearInterval(pollTimer);
+			pollTimer = window.setInterval(() => {
+				checkRender(false);
+			}, 20000);
+		}
+
+		form?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(form instanceof HTMLFormElement)) return;
+			const submit = form.querySelector("button[type='submit']");
+			if (submit instanceof HTMLButtonElement) submit.disabled = true;
+			setBusy(true);
+			renderOutputs([]);
+			setText(status, "Building prompt package and queueing the video render...");
+			setText(runStatus, "Starting a new video job. Please do not click away.");
+			try {
+				const job = await createVideoJob();
+				await queueRender(job.id);
+				setText(status, "Video render queued. The result panel will update when ComfyUI finishes.");
+				setText(runStatus, "Rendering in ComfyUI. This can take several minutes on 8GB VRAM.");
+				startPolling();
+				window.setTimeout(() => checkRender(false), 5000);
+			} catch (error) {
+				setText(status, error instanceof Error ? error.message : "Could not generate the video.");
+				setText(runStatus, error instanceof Error ? error.message : "Could not generate the video.");
+			} finally {
+				if (submit instanceof HTMLButtonElement) submit.disabled = false;
+				setBusy(false);
+			}
+		});
+
+		previewButton?.addEventListener("click", async () => {
+			if (!(previewButton instanceof HTMLButtonElement)) return;
+			previewButton.disabled = true;
+			setBusy(true);
+			setText(status, "Building prompt package...");
+			try {
+				const job = await createVideoJob();
+				setText(status, "Prompt package created.");
+				activateTab("workflow");
+			} catch (error) {
+				setText(status, error instanceof Error ? error.message : "Could not build the prompt package.");
+			} finally {
+				previewButton.disabled = false;
+				setBusy(false);
+			}
+		});
+
+		sendButton?.addEventListener("click", async () => {
+			if (!activeJobId || !(sendButton instanceof HTMLButtonElement)) return;
+			sendButton.disabled = true;
+			setText(runStatus, "Sending bridge preview to ComfyUI...");
+			try {
+				const response = await fetch(`/api/ai-video/jobs/${encodeURIComponent(activeJobId)}/run`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ send_to_comfyui: true }),
+				});
+				const result = await readJson(response);
+				setText(runStatus, result.message || "ComfyUI send attempt finished.");
+				if (result.job) renderPromptPackage(result.job);
+			} catch (error) {
+				setText(runStatus, error instanceof Error ? error.message : "Could not send to ComfyUI.");
+			} finally {
+				sendButton.disabled = false;
+			}
+		});
+
+		checkRenderButton?.addEventListener("click", () => checkRender(true));
+
+		healthButton?.addEventListener("click", async () => {
+			setText(status, "Checking ComfyUI...");
+			try {
+				const response = await fetch("/api/ai-video/jobs");
+				const result = await readJson(response);
+				setText(status, result.comfyui?.message || "ComfyUI check finished.");
+			} catch (error) {
+				setText(status, error instanceof Error ? error.message : "Could not check ComfyUI.");
+			}
+		});
+
+		document.querySelectorAll("[data-load-video-job]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const jobId = button.getAttribute("data-load-video-job");
+				if (!jobId) return;
+				setBusy(true);
+				try {
+					const response = await fetch(`/api/ai-video/jobs/${encodeURIComponent(jobId)}`);
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Could not load video job.");
+					renderPromptPackage(result.job);
+					renderOutputs(result.render?.outputs || []);
+					setText(runStatus, result.render?.message || "Video job loaded.");
+					activateTab("generate");
+				} catch (error) {
+					setText(runStatus, error instanceof Error ? error.message : "Could not load video job.");
+				} finally {
+					setBusy(false);
+				}
+			});
+		});
+
+		const initialJobId = document.querySelector("[data-initial-video-job-id]")?.getAttribute("data-initial-video-job-id");
+		if (initialJobId) {
+			fetch(`/api/ai-video/jobs/${encodeURIComponent(initialJobId)}`)
+				.then(readJson)
+				.then((result) => {
+					if (!result?.ok) return;
+					renderPromptPackage(result.job);
+					renderOutputs(result.render?.outputs || []);
+					setText(runStatus, result.render?.message || "Latest video job loaded.");
+				})
+				.catch(() => {
+					setText(runStatus, "Latest video job is saved, but could not be loaded automatically.");
+				});
+		}
+	</script>
+</AppShell>

@@ -1,0 +1,32 @@
+---
+import type { BusinessProfile } from "../data/bdlp";
+
+type Props = {
+	name: keyof BusinessProfile;
+	label: string;
+	value: string;
+	description?: string;
+	type?: "text" | "textarea" | "color";
+	rows?: number;
+};
+
+const { name, label, value, description = "", type = "text", rows = 5 } = Astro.props;
+const id = `bdlp-${name}`;
+---
+
+<div class:list={["bdlp-field-group", { "bdlp-color-field": type === "color" }]}>
+	<label for={id}>{label}</label>
+	{description && <p class="bdlp-field-description">{description}</p>}
+	{
+		type === "textarea" ? (
+			<textarea id={id} name={name} rows={rows} data-profile-field={name}>{value}</textarea>
+		) : type === "color" ? (
+			<>
+				<input id={id} type="color" name={name} value={value} data-profile-field={name} />
+				<span class="bdlp-color-value" data-color-value={name}>{value}</span>
+			</>
+		) : (
+			<input id={id} type="text" name={name} value={value} data-profile-field={name} />
+		)
+	}
+</div>

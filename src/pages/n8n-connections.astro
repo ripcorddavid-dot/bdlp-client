@@ -1,0 +1,349 @@
+---
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { contextQualityReport, profileCompletion } from "../data/bdlp";
+import AppShell from "../layouts/AppShell.astro";
+import { publisherConnectionChannels, publisherConnectionStatusLabels } from "../data/publisher-connections";
+import {
+	getAutomationSummary,
+	getDueAutomationContent,
+	getPublisherConnections,
+	type AutomationRun,
+	type PublishEvent,
+} from "../server/automation-db";
+import { getBusinessProfile } from "../server/business-profile-db";
+import { prepareCalendarContext } from "../server/content-calendar-db";
+import { getKimiSettings } from "../server/kimi-db";
+import { getPersonas } from "../server/persona-db";
+import { getLatestResearchJob } from "../server/research-db";
+import { getWebsiteConnections } from "../server/website-connection-db";
+
+const profile = getBusinessProfile();
+const quality = contextQualityReport(profile);
+const personas = getPersonas();
+const latestResearch = getLatestResearchJob();
+const calendar = prepareCalendarContext();
+const automation = getAutomationSummary();
+const publisherConnections = getPublisherConnections();
+const websiteConnections = getWebsiteConnections();
+const kimiSettings = getKimiSettings();
+const dueItems = getDueAutomationContent(10, Astro.url.origin);
+const baseUrl = Astro.url.origin;
+const endpoints = {
+	due: `${baseUrl}/api/n8n/due-content`,
+	sending: `${baseUrl}/api/n8n/content/:id/mark-sending`,
+	published: `${baseUrl}/api/n8n/content/:id/mark-published`,
+	failed: `${baseUrl}/api/n8n/content/:id/mark-failed`,
+};
+const workflowPath = path.resolve(process.cwd(), "n8n-local", "workflows", "bdlp-content-handoff.workflow.json");
+const dockerPath = path.resolve(process.cwd(), "n8n-local", "docker-compose.yml");
+const workflowReady = existsSync(workflowPath);
+const dockerReady = existsSync(dockerPath);
+const profileScore = profileCompletion(profile);
+const researchReady = Boolean(latestResearch?.brief);
+const n8nReady = automation.token_ready;
+const websiteReady = websiteConnections.some((item) => item.platform === "wordpress" && ["ready", "verified"].includes(item.status) && item.can_publish_posts);
+const publisherCards = [
+	{
+		name: "Website / WordPress",
+		status: websiteReady ? "ready" : "needs",
+		copy: websiteReady
+			? "A verified or ready WordPress post connection is available."
+			: "Save and verify the WordPress site in Connections before approving blog publishing.",
+	},
+	...publisherConnectionChannels.map((profile) => {
+		const connections = publisherConnections.filter((item) => item.channel === profile.channel);
+		const ready = connections.find((item) => ["ready", "n8n_ready"].includes(item.status));
+		const latest = connections[0];
+		return {
+			name: profile.label,
+			status: ready ? "ready" : latest ? "needs" : "needs",
+			copy: ready
+				? `${ready.account_label} is marked ${publisherConnectionStatusLabels[ready.status]}. Replace the workflow placeholder with the real ${profile.shortLabel} publisher node before enabling automation.`
+				: latest
+					? `${latest.account_label} is saved but still marked ${publisherConnectionStatusLabels[latest.status]}.`
+					: `Save the ${profile.label} account in Connections, then complete the n8n credential or browser-session login.`,
+		};
+	}),
+];
+const setupCards = [
+	{
+		title: "Astro n8n Handoff",
+		status: "ready",
+		label: "Ready",
+		copy: "Approved scheduled newsletters and social posts are exposed through Astro API routes.",
+		meta: [endpoints.due, endpoints.sending, endpoints.published, endpoints.failed],
+	},
+	{
+		title: "Automation Token",
+		status: n8nReady ? "ready" : "needs",
+		label: n8nReady ? "Ready" : "Needs setup",
+		copy: "The x-bdlp-token value is stored server-side and is no longer rendered into the page HTML.",
+		meta: ["Header name: x-bdlp-token", "Use the imported local workflow or server-side config to supply the value."],
+	},
+	{
+		title: "Starter Workflow JSON",
+		status: workflowReady ? "ready" : "needs",
+		label: workflowReady ? "Detected" : "Missing",
+		copy: "The starter workflow can be imported into n8n and pointed at the Astro endpoints.",
+		meta: ["n8n-local/workflows/bdlp-content-handoff.workflow.json"],
+	},
+	{
+		title: "Local n8n Runtime",
+		status: dockerReady ? "ready" : "needs",
+		label: dockerReady ? "Detected" : "Needs files",
+		copy: "Use the local n8n runtime, then supply the server-side token through the workflow or n8n credentials.",
+		meta: ["http://localhost:5678"],
+	},
+	{
+		title: "AI Content Generator",
+		status: kimiSettings.configured ? "connected" : "optional",
+		label: kimiSettings.configured ? "Connected" : "Fallback",
+		copy: kimiSettings.configured
+			? "Kimi powers the AI content generator from Astro context."
+			: "Local fallback remains active until a Kimi key is available to Astro.",
+		meta: [kimiSettings.configured ? kimiSettings.model : "local Astro fallback"],
+	},
+	{
+		title: "Astro REST",
+		status: "connected",
+		label: "Active",
+		copy: "The publishing handoff now uses Astro API routes and SQLite state for newsletters and social posts.",
+		meta: ["/api/n8n/*"],
+	},
+];
+const workflowSteps = [
+	{ name: "Schedule trigger", type: "n8n interval or manual test", status: "ready" },
+	{ name: "Fetch due content", type: "GET /api/n8n/due-content", status: n8nReady ? "ready" : "needs" },
+	{ name: "Mark sending", type: "POST /mark-sending", status: n8nReady ? "ready" : "needs" },
+	{ name: "Publish content", type: "SMTP, email platform, n8n credential, or browser session", status: "needs" },
+	{ name: "Mark result", type: "POST /mark-published or /mark-failed", status: n8nReady ? "ready" : "needs" },
+	{ name: "Review events", type: "publish_events and automation_runs", status: "ready" },
+];
+const systemNodes = [
+	{
+		className: "context",
+		status: profileScore >= 70 ? "connected" : "ready",
+		label: "Business Context",
+		meta: `${profileScore}% profile / ${quality.score}% quality`,
+		mark: "CTX",
+	},
+	{
+		className: "research",
+		status: researchReady ? "connected" : "optional",
+		label: "Research Brief",
+		meta: researchReady ? `${Object.keys(latestResearch?.brief?.sections || {}).length} sections` : "Run scraper for evidence",
+		mark: "RES",
+	},
+	{
+		className: "kimi",
+		status: "connected",
+		label: "AI Content Generator",
+		meta: "Jobs and artifacts saved",
+		mark: "AI",
+	},
+	{
+		className: "calendar",
+		status: calendar.items.length ? "ready" : "waiting",
+		label: "Content Calendar",
+		meta: `${calendar.items.length} saved / ${automation.approved} approved`,
+		mark: "CAL",
+	},
+	{
+		className: "handoff",
+		status: n8nReady ? "ready" : "needs",
+		label: "Astro n8n API",
+		meta: `${automation.due_now} due now`,
+		mark: "N8N",
+	},
+	{
+		className: "callback",
+		status: "ready",
+		label: "Result Callback",
+		meta: `${automation.recent_events.length} recent event(s)`,
+		mark: "OK",
+	},
+];
+
+function eventTitle(event: PublishEvent): string {
+	return `${event.event_type} ${event.item_id.slice(0, 8)}`;
+}
+
+function runTitle(run: AutomationRun): string {
+	return `${run.method} ${run.endpoint}`;
+}
+---
+
+<AppShell
+	active="n8n-connections"
+	eyebrow="Automation Wiring"
+	title="Connection Maps"
+	intro="Wire approved Astro calendar items into n8n publishing and save result callbacks back to SQLite."
+>
+	<section class="bdlp-n8n-hero">
+		<div class="bdlp-n8n-hero-copy">
+			<p class="bdlp-agent-eyebrow">Astro Publishing Handoff</p>
+			<h2>Approved content now leaves through Astro.</h2>
+			<p class="bdlp-agent-intro">
+				The handoff is now Astro-owned: SQLite stores the token, approved due items, automation runs, and publish events.
+			</p>
+			<div class="bdlp-n8n-hero-actions">
+				<a class="bdlp-link-button" href="/content-calendar/">Open Calendar</a>
+				<a class="bdlp-link-button bdlp-link-button--secondary" href="/kimi-workspace/">Open AI Generator</a>
+				<a class="bdlp-link-button bdlp-link-button--secondary" href="http://localhost:5678" target="_blank" rel="noreferrer">Open n8n</a>
+			</div>
+		</div>
+
+		<div class="bdlp-n8n-command-panel">
+			<div>
+				<span>Due now</span>
+				<strong>{automation.due_now}</strong>
+			</div>
+			<div>
+				<span>Approved</span>
+				<strong>{automation.approved}</strong>
+			</div>
+			<div>
+				<span>Sending</span>
+				<strong>{automation.sending}</strong>
+			</div>
+			<div>
+				<span>Published</span>
+				<strong>{automation.published}</strong>
+			</div>
+		</div>
+	</section>
+
+	<section class="bdlp-n8n-map-panel">
+		<div class="bdlp-section-heading">
+			<h3>n8n Handoff Map</h3>
+			<p>Business context, research, the AI generator, and calendar are now upstream of Astro endpoints.</p>
+		</div>
+		<div class="bdlp-n8n-map" role="img" aria-label="Astro content automation map from context to n8n publishing callback.">
+			<svg class="bdlp-n8n-lines" viewBox="0 0 1000 520" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+				<path class="is-connected" d="M170 115 C260 86 350 112 445 190" />
+				<path class={researchReady ? "is-connected" : "is-optional"} d="M170 400 C260 432 360 376 445 300" />
+				<path class="is-connected" d="M500 118 C500 150 500 170 500 205" />
+				<path class={calendar.items.length ? "is-ready" : "is-waiting"} d="M500 315 C500 342 500 365 500 398" />
+				<path class={n8nReady ? "is-ready" : "is-needs"} d="M560 260 C635 250 688 224 752 180" />
+				<path class="is-needs" d="M560 280 C650 290 720 330 810 380" />
+				<path class="is-ready" d="M835 190 C890 236 900 300 845 365" />
+			</svg>
+
+			{systemNodes.map((node) => (
+				<div class={`bdlp-n8n-node bdlp-n8n-node--${node.className} is-${node.status}`}>
+					<span class="bdlp-n8n-node-mark">{node.mark}</span>
+					<strong>{node.label}</strong>
+					<small>{node.meta}</small>
+				</div>
+			))}
+		</div>
+		<div class="bdlp-n8n-legend">
+			<span class="is-connected">Connected</span>
+			<span class="is-ready">Ready</span>
+			<span class="is-needs">Needs n8n setup</span>
+			<span class="is-optional">Optional</span>
+		</div>
+	</section>
+
+	<section class="bdlp-n8n-grid">
+		{setupCards.map((card) => (
+			<article class={`bdlp-n8n-status-card is-${card.status}`}>
+				<div class="bdlp-n8n-status-card-head">
+					<h3>{card.title}</h3>
+					<span>{card.label}</span>
+				</div>
+				<p>{card.copy}</p>
+				{"meta" in card && card.meta && (
+					<ul class="bdlp-n8n-meta-list">
+						{card.meta.map((meta) => (
+							<li><code>{meta}</code></li>
+						))}
+					</ul>
+				)}
+			</article>
+		))}
+	</section>
+
+	<section class="bdlp-n8n-workflow-panel">
+		<div class="bdlp-section-heading">
+			<h3>n8n Workflow Path</h3>
+			<p>The workflow should fetch due content, mark it sending, publish it, then post the result back to Astro.</p>
+		</div>
+		<ol class="bdlp-n8n-workflow-rail">
+			{workflowSteps.map((step, index) => (
+				<li class={`is-${step.status}`}>
+					<span>{String(index + 1).padStart(2, "0")}</span>
+					<strong>{step.name}</strong>
+					<small>{step.type}</small>
+				</li>
+			))}
+		</ol>
+	</section>
+
+	<section class="bdlp-n8n-publisher-panel">
+		<div class="bdlp-section-heading">
+			<h3>Publisher Connections</h3>
+			<p>Newsletter and social content now share the same Astro handoff; n8n only needs the publishing credentials.</p>
+		</div>
+		<div class="bdlp-n8n-publisher-grid">
+			{publisherCards.map((publisher) => (
+				<article class={`bdlp-n8n-publisher-card is-${publisher.status}`}>
+					<span>{publisher.name}</span>
+					<strong>{publisher.status === "ready" ? "Connection saved" : "Needs n8n setup"}</strong>
+					<p>{publisher.copy}</p>
+				</article>
+			))}
+		</div>
+	</section>
+
+	<section class="bdlp-n8n-next-panel">
+		<div class="bdlp-section-heading">
+			<h3>Due Content Preview</h3>
+			<p>These are the approved scheduled content items n8n can fetch right now.</p>
+		</div>
+		{dueItems.length === 0 ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">No approved scheduled content is due right now.</p>
+			</div>
+		) : (
+			<div class="bdlp-lead-results-grid">
+				{dueItems.map((item) => (
+					<article class={`bdlp-lead-result-card bdlp-calendar-channel--${item.channel}`}>
+						<div class="bdlp-channel-card-top">
+							<h3>{item.title}</h3>
+							<span class="bdlp-chip">{item.status_label}</span>
+						</div>
+						<p class="bdlp-empty-copy">{item.scheduled_at}</p>
+						<p class="bdlp-empty-copy">{item.preview_text}</p>
+					</article>
+				))}
+			</div>
+		)}
+	</section>
+
+	<section class="bdlp-n8n-next-panel">
+		<div class="bdlp-section-heading">
+		<h3>Recent Automation History</h3>
+			<p>Runs and publish events are stored in SQLite for review and debugging.</p>
+		</div>
+		<div class="bdlp-n8n-next-grid">
+			<div>
+				<span>R</span>
+				<p>{automation.recent_runs[0] ? runTitle(automation.recent_runs[0]) : "No automation runs yet."}</p>
+			</div>
+			<div>
+				<span>E</span>
+				<p>{automation.recent_events[0] ? eventTitle(automation.recent_events[0]) : "No publish events yet."}</p>
+			</div>
+			<div>
+				<span>DB</span>
+				<p>Tables: automation_settings, automation_runs, publish_events.</p>
+			</div>
+			<div>
+				<span>API</span>
+				<p>Publishing handoff uses Astro API routes.</p>
+			</div>
+		</div>
+	</section>
+</AppShell>

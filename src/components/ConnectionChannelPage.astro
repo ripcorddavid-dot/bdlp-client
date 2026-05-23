@@ -1,0 +1,531 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import {
+	getPublisherChannelProfile,
+	publisherConnectionStatusLabels,
+	type PublisherChannelKey,
+} from "../data/publisher-connections";
+import { getAutomationSummary, getPublisherConnections } from "../server/automation-db";
+import {
+	getNewsletterSendEvents,
+	getNewsletterSubscriberSummary,
+	getNewsletterSubscribers,
+} from "../server/newsletter-subscriber-db";
+
+type Props = {
+	channel: PublisherChannelKey;
+	active: string;
+};
+
+const { channel, active } = Astro.props;
+const profile = getPublisherChannelProfile(channel);
+const isEmail = profile.channel === "email";
+const allConnections = getPublisherConnections();
+const connections = allConnections.filter((item) => item.channel === channel);
+const readyCount = connections.filter((item) => item.status === "ready").length;
+const automation = getAutomationSummary();
+const redirectUrl = profile.url;
+const subscribers = isEmail ? getNewsletterSubscribers(100) : [];
+const subscriberSummary = isEmail ? getNewsletterSubscriberSummary() : null;
+const sendEvents = isEmail ? getNewsletterSendEvents(8) : [];
+const subscriberStatusLabels = {
+	active: "Active",
+	paused: "Paused",
+	unsubscribed: "Unsubscribed",
+};
+---
+
+<AppShell active={active} eyebrow={profile.eyebrow} title={profile.title} intro={profile.intro}>
+	<section class="bdlp-workspace-panel bdlp-connections-hero bdlp-connection-setup-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">{profile.label} Login Setup</p>
+			<h2>Connect the {profile.shortLabel} account n8n will publish through.</h2>
+			<p class="bdlp-panel-copy">{profile.methodHint}</p>
+		</div>
+		<div class="bdlp-connections-health">
+			<div>
+				<span>Saved</span>
+				<strong>{connections.length}</strong>
+			</div>
+			<div>
+				<span>Ready</span>
+				<strong>{readyCount}</strong>
+			</div>
+			<div>
+				<span>Due now</span>
+				<strong>{automation.due_now}</strong>
+			</div>
+		</div>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>{profile.label} Login Details</h3>
+			<p>{profile.passwordHelp}</p>
+		</div>
+		<form class="bdlp-business-form bdlp-connection-form" data-connection-form>
+			<input type="hidden" name="channel" value={profile.channel} />
+			<div class="bdlp-form-grid">
+				<label class="bdlp-lead-console-field">
+					<span>Account Label</span>
+					<input type="text" name="account_label" placeholder={`Example: Main ${profile.label} account`} required />
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>{profile.loginLabel}</span>
+					<input type="text" name="login_identifier" placeholder={profile.loginPlaceholder} autocomplete="username" required />
+				</label>
+				{!isEmail && (
+					<label class="bdlp-lead-console-field">
+						<span>Temporary Password</span>
+						<input type="password" name="password" placeholder="Not stored in Astro" autocomplete="current-password" />
+					</label>
+				)}
+			</div>
+			<div class="bdlp-form-grid">
+				<label class="bdlp-lead-console-field">
+					<span>Connection Method</span>
+					<select name="connection_method">
+						{isEmail && <option value="smtp_imap">SMTP + IMAP mailbox</option>}
+						<option value="n8n_credential">n8n credential vault</option>
+						<option value="browser_session">Local browser session</option>
+						<option value="manual">Manual publishing handoff</option>
+					</select>
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>{isEmail ? "Credential Reference" : "n8n Credential / Browser Profile Name"}</span>
+					<input type="text" name="n8n_credential_name" placeholder={profile.credentialPlaceholder} />
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>Status</span>
+					<select name="status">
+						<option value="needs_login">Needs login</option>
+						<option value="n8n_ready">n8n credential ready</option>
+						<option value="ready">Ready to post</option>
+						<option value="failed">Needs attention</option>
+					</select>
+				</label>
+			</div>
+			{isEmail && (
+				<>
+					<div class="bdlp-form-grid">
+						<label class="bdlp-lead-console-field">
+							<span>From Name</span>
+							<input type="text" name="email_from_name" placeholder="BDLP Newsletter" autocomplete="organization" />
+						</label>
+						<label class="bdlp-lead-console-field">
+							<span>From Email Address</span>
+							<input type="email" name="email_from_address" placeholder="newsletter@example.com" autocomplete="email" />
+						</label>
+					</div>
+					<p class="bdlp-agent-eyebrow">SMTP Send</p>
+					<div class="bdlp-form-grid">
+						<label class="bdlp-lead-console-field">
+							<span>SMTP Host</span>
+							<input type="text" name="smtp_host" placeholder="smtp.example.com" autocomplete="off" />
+						</label>
+						<label class="bdlp-lead-console-field">
+							<span>SMTP Port</span>
+							<input type="number" name="smtp_port" value="465" min="1" max="65535" inputmode="numeric" />
+						</label>
+						<label class="bdlp-lead-console-field">
+							<span>SMTP Security</span>
+							<select name="smtp_secure">
+								<option value="1" selected>SSL/TLS</option>
+								<option value="0">STARTTLS or plain</option>
+							</select>
+						</label>
+					</div>
+					<div class="bdlp-form-grid">
+						<label class="bdlp-lead-console-field">
+							<span>SMTP Username</span>
+							<input type="text" name="smtp_username" placeholder="newsletter@example.com" autocomplete="username" />
+						</label>
+						<label class="bdlp-lead-console-field">
+							<span>SMTP App Password</span>
+							<input type="password" name="smtp_password" placeholder="Stored encrypted when secret key is set" autocomplete="new-password" />
+						</label>
+					</div>
+					<p class="bdlp-agent-eyebrow">IMAP Mailbox</p>
+					<div class="bdlp-form-grid">
+						<label class="bdlp-lead-console-field">
+							<span>IMAP Host</span>
+							<input type="text" name="imap_host" placeholder="imap.example.com" autocomplete="off" />
+						</label>
+						<label class="bdlp-lead-console-field">
+							<span>IMAP Port</span>
+							<input type="number" name="imap_port" value="993" min="1" max="65535" inputmode="numeric" />
+						</label>
+						<label class="bdlp-lead-console-field">
+							<span>IMAP Security</span>
+							<select name="imap_secure">
+								<option value="1" selected>SSL/TLS</option>
+								<option value="0">STARTTLS or plain</option>
+							</select>
+						</label>
+					</div>
+					<div class="bdlp-form-grid">
+						<label class="bdlp-lead-console-field">
+							<span>IMAP Username</span>
+							<input type="text" name="imap_username" placeholder="newsletter@example.com" autocomplete="username" />
+						</label>
+						<label class="bdlp-lead-console-field">
+							<span>IMAP App Password</span>
+							<input type="password" name="imap_password" placeholder="Stored encrypted when secret key is set" autocomplete="new-password" />
+						</label>
+					</div>
+				</>
+			)}
+			<label class="bdlp-lead-console-field">
+				<span>Setup Notes</span>
+				<textarea name="notes" rows="4" placeholder="2FA owner, login caveats, browser profile, sender limits, or publishing restrictions."></textarea>
+			</label>
+			<div class="bdlp-lead-console-actions">
+				<button type="submit" class="button button-primary">Save {profile.shortLabel} Connection</button>
+				<a class="button" href="http://localhost:5678" target="_blank" rel="noreferrer">Open n8n</a>
+				<p class="bdlp-card-copy" data-connection-status aria-live="polite"></p>
+			</div>
+		</form>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Saved {profile.label} Accounts</h3>
+			<p>{profile.readyCopy}</p>
+		</div>
+		{connections.length === 0 ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">No {profile.label} connection has been saved yet.</p>
+			</div>
+		) : (
+			<div class="bdlp-connections-grid">
+				{connections.map((connection) => (
+					<article class={`bdlp-connection-card is-${connection.status}`}>
+						<div class="bdlp-channel-card-top">
+							<h3>{connection.account_label}</h3>
+							<span class="bdlp-chip">{publisherConnectionStatusLabels[connection.status]}</span>
+						</div>
+						{isEmail ? (
+							<>
+								<p class="bdlp-empty-copy">From: {connection.email_from_address || connection.login_identifier || "No sender address saved."}</p>
+								<p class="bdlp-empty-copy">SMTP: {connection.smtp_host ? `${connection.smtp_host}:${connection.smtp_port}` : "No SMTP host saved."} - {connection.smtp_username || connection.login_identifier || "No username"} - {connection.smtp_secret_present ? "secret saved" : "secret missing"}</p>
+								<p class="bdlp-empty-copy">IMAP: {connection.imap_host ? `${connection.imap_host}:${connection.imap_port}` : "No IMAP host saved."} - {connection.imap_username || connection.login_identifier || "No username"} - {connection.imap_secret_present ? "secret saved" : "secret missing"}</p>
+								{connection.smtp_password_last_supplied_at && <p class="bdlp-empty-copy">SMTP secret updated on {connection.smtp_password_last_supplied_at}.</p>}
+								{connection.imap_password_last_supplied_at && <p class="bdlp-empty-copy">IMAP secret updated on {connection.imap_password_last_supplied_at}.</p>}
+							</>
+						) : (
+							<>
+								<p class="bdlp-empty-copy">{connection.login_identifier || "No login identifier saved."}</p>
+								<p class="bdlp-empty-copy">{connection.n8n_credential_name || "No n8n credential/profile name saved yet."}</p>
+								{connection.password_last_supplied_at && <p class="bdlp-empty-copy">Password was supplied for setup on {connection.password_last_supplied_at}; it was not stored in Astro.</p>}
+							</>
+						)}
+						{connection.notes && <p class="bdlp-empty-copy">{connection.notes}</p>}
+						<div class="bdlp-lead-console-actions">
+							<button type="button" class="button" data-connection-ready={connection.id}>Mark Ready</button>
+							<button type="button" class="button-link-delete" data-connection-delete={connection.id}>Delete</button>
+						</div>
+					</article>
+				))}
+			</div>
+		)}
+	</section>
+
+	{isEmail && (
+		<section class="bdlp-workspace-panel">
+			<div class="bdlp-section-heading">
+				<h3>Newsletter Recipients</h3>
+				<p>Only active subscribers are sendable. Paused and unsubscribed contacts stay on the suppression list and are blocked from production sends.</p>
+			</div>
+			<div class="bdlp-connections-health">
+				<div>
+					<span>Sendable</span>
+					<strong>{subscriberSummary?.sendable ?? 0}</strong>
+				</div>
+				<div>
+					<span>Paused</span>
+					<strong>{subscriberSummary?.paused ?? 0}</strong>
+				</div>
+				<div>
+					<span>Unsubscribed</span>
+					<strong>{subscriberSummary?.unsubscribed ?? 0}</strong>
+				</div>
+			</div>
+			<form class="bdlp-business-form bdlp-subscriber-form" data-subscriber-create-form>
+				<div class="bdlp-form-grid">
+					<label class="bdlp-lead-console-field">
+						<span>Email Address</span>
+						<input type="email" name="email" placeholder="reader@example.com" required />
+					</label>
+					<label class="bdlp-lead-console-field">
+						<span>Name</span>
+						<input type="text" name="name" placeholder="Reader name" />
+					</label>
+					<label class="bdlp-lead-console-field">
+						<span>Status</span>
+						<select name="status">
+							<option value="active" selected>Active</option>
+							<option value="paused">Paused</option>
+							<option value="unsubscribed">Unsubscribed</option>
+						</select>
+					</label>
+				</div>
+				<div class="bdlp-form-grid">
+					<label class="bdlp-lead-console-field">
+						<span>Tags</span>
+						<input type="text" name="tags" placeholder="client, lead, internal" />
+					</label>
+					<label class="bdlp-lead-console-field">
+						<span>Notes</span>
+						<input type="text" name="notes" placeholder="Source, permission, or caveat" />
+					</label>
+				</div>
+				<div class="bdlp-lead-console-actions">
+					<button type="submit" class="button button-primary">Add Recipient</button>
+					<p class="bdlp-card-copy" data-subscriber-status aria-live="polite"></p>
+				</div>
+			</form>
+
+			{subscribers.length === 0 ? (
+				<div class="bdlp-empty-state">
+					<p class="bdlp-panel-copy">No newsletter recipients saved yet.</p>
+				</div>
+			) : (
+				<div class="bdlp-connections-grid">
+					{subscribers.map((subscriber) => (
+						<article class={`bdlp-connection-card is-${subscriber.status}`}>
+							<form class="bdlp-business-form bdlp-subscriber-form" data-subscriber-update-form={subscriber.id}>
+								<div class="bdlp-channel-card-top">
+									<h3>{subscriber.email}</h3>
+									<span class="bdlp-chip">{subscriberStatusLabels[subscriber.status]}</span>
+								</div>
+								<div class="bdlp-form-grid">
+									<label class="bdlp-lead-console-field">
+										<span>Email Address</span>
+										<input type="email" name="email" value={subscriber.email} required />
+									</label>
+									<label class="bdlp-lead-console-field">
+										<span>Name</span>
+										<input type="text" name="name" value={subscriber.name} />
+									</label>
+									<label class="bdlp-lead-console-field">
+										<span>Status</span>
+										<select name="status">
+											<option value="active" selected={subscriber.status === "active"}>Active</option>
+											<option value="paused" selected={subscriber.status === "paused"}>Paused</option>
+											<option value="unsubscribed" selected={subscriber.status === "unsubscribed"}>Unsubscribed</option>
+										</select>
+									</label>
+								</div>
+								<label class="bdlp-lead-console-field">
+									<span>Tags</span>
+									<input type="text" name="tags" value={subscriber.tags} />
+								</label>
+								<label class="bdlp-lead-console-field">
+									<span>Notes</span>
+									<input type="text" name="notes" value={subscriber.notes} />
+								</label>
+								<div class="bdlp-lead-console-actions">
+									<button type="submit" class="button">Save Recipient</button>
+									<button type="button" class="button-link-delete" data-subscriber-delete={subscriber.id}>Delete</button>
+								</div>
+							</form>
+						</article>
+					))}
+				</div>
+			)}
+		</section>
+	)}
+
+	{isEmail && (
+		<section class="bdlp-workspace-panel">
+			<div class="bdlp-section-heading">
+				<h3>Email Send Log</h3>
+				<p>Test sends and production SMTP sends are logged here so failed delivery is visible before launch.</p>
+			</div>
+			{sendEvents.length === 0 ? (
+				<div class="bdlp-empty-state">
+					<p class="bdlp-panel-copy">No email send events recorded yet.</p>
+				</div>
+			) : (
+				<div class="bdlp-approved-event-list">
+					{sendEvents.map((event) => (
+						<p class="bdlp-empty-copy">
+							<strong>{event.event_type}</strong> {event.status} - {event.recipient_email}: {event.message || event.provider || "event saved"}
+						</p>
+					))}
+				</div>
+			)}
+		</section>
+	)}
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>{profile.shortLabel} Publishing Flow</h3>
+			<p>Approved calendar items leave Astro, n8n publishes through this logged-in account, then n8n calls Astro back with the result.</p>
+		</div>
+		<div class="bdlp-connection-flow">
+			<span>Approved {profile.shortLabel} Item</span>
+			<i></i>
+			<span>n8n Workflow</span>
+			<i></i>
+			<span>{profile.label} Login Session</span>
+			<i></i>
+			<span>Astro Publish Callback</span>
+		</div>
+	</section>
+
+	<script define:vars={{ redirectUrl }}>
+		const connectionForm = document.querySelector("[data-connection-form]");
+		const connectionStatus = document.querySelector("[data-connection-status]");
+		const subscriberCreateForm = document.querySelector("[data-subscriber-create-form]");
+		const subscriberStatus = document.querySelector("[data-subscriber-status]");
+
+		function setConnectionStatus(message, isError = false) {
+			if (!connectionStatus) return;
+			connectionStatus.textContent = message;
+			connectionStatus.classList.toggle("is-error", isError);
+		}
+
+		function setSubscriberStatus(message, isError = false) {
+			if (!subscriberStatus) return;
+			subscriberStatus.textContent = message;
+			subscriberStatus.classList.toggle("is-error", isError);
+		}
+
+		async function readJson(response) {
+			return response.json().catch(() => ({
+				ok: false,
+				message: "The server did not return a readable response.",
+			}));
+		}
+
+		connectionForm?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(connectionForm instanceof HTMLFormElement)) return;
+			if (!connectionForm.reportValidity()) return;
+			const submit = connectionForm.querySelector("button[type='submit']");
+			if (submit instanceof HTMLButtonElement) submit.disabled = true;
+			setConnectionStatus("Saving connection setup...");
+			try {
+				const payload = Object.fromEntries(new FormData(connectionForm).entries());
+				const response = await fetch("/api/connections", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(payload),
+				});
+				const result = await readJson(response);
+				if (!response.ok || !result.ok) throw new Error(result.message || "Connection could not be saved.");
+				setConnectionStatus(result.message || "Connection setup saved.");
+				window.bdlpNavigateStable(`${redirectUrl}?connection_saved=1`);
+			} catch (error) {
+				if (submit instanceof HTMLButtonElement) submit.disabled = false;
+				setConnectionStatus(error instanceof Error ? error.message : "Connection could not be saved.", true);
+			}
+		});
+
+		subscriberCreateForm?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(subscriberCreateForm instanceof HTMLFormElement)) return;
+			if (!subscriberCreateForm.reportValidity()) return;
+			const submit = subscriberCreateForm.querySelector("button[type='submit']");
+			if (submit instanceof HTMLButtonElement) submit.disabled = true;
+			setSubscriberStatus("Saving recipient...");
+			try {
+				const payload = Object.fromEntries(new FormData(subscriberCreateForm).entries());
+				const response = await fetch("/api/newsletter-subscribers", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(payload),
+				});
+				const result = await readJson(response);
+				if (!response.ok || !result.ok) throw new Error(result.message || "Recipient could not be saved.");
+				window.bdlpNavigateStable(`${redirectUrl}?subscriber_saved=1`);
+			} catch (error) {
+				if (submit instanceof HTMLButtonElement) submit.disabled = false;
+				setSubscriberStatus(error instanceof Error ? error.message : "Recipient could not be saved.", true);
+			}
+		});
+
+		document.querySelectorAll("[data-subscriber-update-form]").forEach((form) => {
+			form.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(form instanceof HTMLFormElement)) return;
+				const id = form.getAttribute("data-subscriber-update-form");
+				if (!id || !form.reportValidity()) return;
+				const submit = form.querySelector("button[type='submit']");
+				if (submit instanceof HTMLButtonElement) submit.disabled = true;
+				setSubscriberStatus("Updating recipient...");
+				try {
+					const payload = Object.fromEntries(new FormData(form).entries());
+					const response = await fetch(`/api/newsletter-subscribers/${encodeURIComponent(id)}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(payload),
+					});
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Recipient could not be updated.");
+					window.bdlpNavigateStable(`${redirectUrl}?subscriber_updated=1`);
+				} catch (error) {
+					if (submit instanceof HTMLButtonElement) submit.disabled = false;
+					setSubscriberStatus(error instanceof Error ? error.message : "Recipient could not be updated.", true);
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-subscriber-delete]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-subscriber-delete");
+				if (!id || !window.confirm("Delete this newsletter recipient?")) return;
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				setSubscriberStatus("Deleting recipient...");
+				try {
+					const response = await fetch(`/api/newsletter-subscribers/${encodeURIComponent(id)}`, { method: "DELETE" });
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Recipient could not be deleted.");
+					window.bdlpNavigateStable(`${redirectUrl}?subscriber_deleted=1`);
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+					setSubscriberStatus(error instanceof Error ? error.message : "Recipient could not be deleted.", true);
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-connection-ready]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-connection-ready");
+				if (!id) return;
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				try {
+					const response = await fetch(`/api/connections/${encodeURIComponent(id)}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ status: "ready" }),
+					});
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Connection could not be marked ready.");
+					window.bdlpNavigateStable(`${redirectUrl}?connection_ready=1`);
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+					setConnectionStatus(error instanceof Error ? error.message : "Connection could not be marked ready.", true);
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-connection-delete]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-connection-delete");
+				if (!id || !window.confirm("Delete this publishing connection?")) return;
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				try {
+					const response = await fetch(`/api/connections/${encodeURIComponent(id)}`, { method: "DELETE" });
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Connection could not be deleted.");
+					window.bdlpNavigateStable(`${redirectUrl}?connection_deleted=1`);
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+					setConnectionStatus(error instanceof Error ? error.message : "Connection could not be deleted.", true);
+				}
+			});
+		});
+	</script>
+</AppShell>

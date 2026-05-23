@@ -1,0 +1,354 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import { getBusinessProfile } from "../server/business-profile-db";
+import { getFreshNewsItems, getLatestNewsScanRun, getNewsSources } from "../server/news-db";
+import { getLatestResearchJob } from "../server/research-db";
+
+const profile = getBusinessProfile();
+const latest = getLatestResearchJob();
+const brief = latest?.brief ?? null;
+const newsScan = getLatestNewsScanRun();
+const freshNews = getFreshNewsItems(12);
+const newsSources = getNewsSources(100);
+const sectionIds = [
+	"industry-summary",
+	"pains-triggers",
+	"market-gaps",
+	"messaging-angles",
+	"proof-and-objection-bank",
+	"risks-assumptions",
+];
+
+function sectionTitle(id: string): string {
+	return id
+		.split("-")
+		.map((part) => part.slice(0, 1).toUpperCase() + part.slice(1))
+		.join(" ");
+}
+
+function sectionItems(id: string): string[] {
+	const section = brief?.sections?.[id];
+	return Array.isArray(section?.items) ? section.items.map((item) => String(item || "").trim()).filter(Boolean) : [];
+}
+---
+
+<AppShell
+	active="industry-news"
+	eyebrow="Research"
+	title="Industry News"
+	intro="Review preferred sources, daily scan status, and fresh trend signals the AI can use for timely content."
+>
+	<section class="bdlp-workspace-panel bdlp-news-control-panel">
+		<div class="bdlp-section-heading bdlp-news-scan-head">
+			<div>
+				<h3>{profile.industry || "Industry"} Signals</h3>
+				<p>
+					{latest
+						? `Research brief ${latest.id} is available. News scans feed Kimi fresh, trend-aware context.`
+						: "Run Business Info Scraper to create the first research brief. News scans will still collect fresh source signals for Kimi."}
+				</p>
+				<p class="bdlp-news-scan-meta-line">
+					{newsScan
+						? `Last news scan: ${newsScan.completed_at || newsScan.started_at} (${newsScan.status}).`
+						: "No news scan has run yet."}
+				</p>
+			</div>
+			<form class="bdlp-news-scan-inline" data-news-scan-form>
+				<button type="submit" class="button button-primary">Run News Scan Now</button>
+				<p class="bdlp-card-copy" data-news-scan-status aria-live="polite"></p>
+			</form>
+		</div>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Preferred News Sources</h3>
+			<p>Add RSS/Atom feeds the AI should search first. The daily scan also includes any environment-level feeds from `BDLP_NEWS_FEED_URLS`.</p>
+		</div>
+		<form class="bdlp-business-form bdlp-news-source-form" data-news-source-form novalidate>
+			<div class="bdlp-form-grid">
+				<div class="bdlp-field-group">
+					<label for="news-source-label">Source Name</label>
+					<input id="news-source-label" name="label" type="text" placeholder="Example: Search Engine Journal" />
+				</div>
+				<div class="bdlp-field-group">
+					<label for="news-source-url">RSS or Atom URL</label>
+					<input id="news-source-url" name="url" type="url" placeholder="https://example.com/feed.xml" required />
+				</div>
+			</div>
+			<div class="bdlp-field-group">
+				<label for="news-source-notes">Why this source matters</label>
+				<textarea id="news-source-notes" name="notes" rows="3" placeholder="Good for platform updates, competitor moves, industry trend angles..."></textarea>
+			</div>
+			<label class="bdlp-choice-card bdlp-news-source-toggle">
+				<input type="checkbox" name="enabled" value="1" checked />
+				<span>Use this source in the daily scan</span>
+				<small>Kimi can turn fresh items from this feed into timely social content when Fresh News is enabled.</small>
+			</label>
+			<div class="bdlp-lead-console-actions">
+				<button type="submit" class="button button-primary">Add Source</button>
+				<p class="bdlp-card-copy" data-news-source-status aria-live="polite"></p>
+			</div>
+		</form>
+		{newsSources.length === 0 ? (
+			<div class="bdlp-empty-state bdlp-news-source-empty">
+				<p class="bdlp-panel-copy">No preferred sources yet. Add the feeds your audience actually trusts, then the daily scan can hunt there first.</p>
+			</div>
+		) : (
+			<div class="bdlp-lead-results-grid bdlp-news-source-list">
+				{newsSources.map((source) => (
+					<article class="bdlp-lead-result-card bdlp-news-source-card">
+						<div class="bdlp-channel-card-top">
+							<h3>{source.label}</h3>
+							<span class={`bdlp-chip ${source.enabled ? "is-ready" : "is-muted"}`}>{source.enabled ? "Enabled" : "Paused"}</span>
+						</div>
+						<p class="bdlp-empty-copy"><code>{source.url}</code></p>
+						{source.notes && <p class="bdlp-empty-copy">{source.notes}</p>}
+						<p class="bdlp-empty-copy">
+							{source.last_scanned_at ? `Last scan: ${source.last_scanned_at}` : "Not scanned yet"}
+							{source.last_status ? ` - ${source.last_status}` : ""}
+						</p>
+						<div class="bdlp-lead-console-actions">
+							<button
+								type="button"
+								class="button"
+								data-news-source-toggle={source.id}
+								data-news-source-enabled={source.enabled ? "1" : "0"}
+							>
+								{source.enabled ? "Pause" : "Enable"}
+							</button>
+							<button type="button" class="button-link-delete" data-news-source-delete={source.id}>Delete</button>
+						</div>
+					</article>
+				))}
+			</div>
+		)}
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Fresh News For Content</h3>
+			<p>Kimi uses these signals when the generator's Fresh News setting is enabled.</p>
+		</div>
+		{freshNews.length === 0 ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">No fresh news signals saved yet.</p>
+			</div>
+		) : (
+			<div class="bdlp-lead-results-grid">
+				{freshNews.map((item) => (
+					<article class="bdlp-lead-result-card">
+						<div class="bdlp-channel-card-top">
+							<h3>{item.title}</h3>
+							<span class="bdlp-chip">{item.relevance_score}</span>
+						</div>
+						<p class="bdlp-empty-copy">{item.source} - {item.published_at || "date unknown"}</p>
+						<p class="bdlp-empty-copy">{item.summary}</p>
+						<p class="bdlp-empty-copy">{item.angle}</p>
+						{item.url.startsWith("http") && <a class="button" href={item.url} target="_blank" rel="noreferrer">Open Source</a>}
+					</article>
+				))}
+			</div>
+		)}
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Research Brief Feed</h3>
+			<p>These items feed personas, newsletters, Kimi, and calendar content.</p>
+		</div>
+		{!brief ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">No research brief is saved yet.</p>
+				<a class="button" href="/business-info-scraper/">Run Scraper</a>
+			</div>
+		) : (
+			<div class="bdlp-lead-results-grid">
+				{sectionIds.map((id) => {
+					const items = sectionItems(id);
+					return (
+						<article class="bdlp-lead-result-card">
+							<div class="bdlp-channel-card-top">
+								<h3>{sectionTitle(id)}</h3>
+								<span class="bdlp-chip">{items.length}</span>
+							</div>
+							{items.length === 0 ? (
+								<p class="bdlp-empty-copy">No saved items in this section.</p>
+							) : (
+								<ul class="bdlp-empty-copy">
+									{items.slice(0, 6).map((item) => <li>{item}</li>)}
+								</ul>
+							)}
+						</article>
+					);
+				})}
+			</div>
+		)}
+	</section>
+
+	<div class="bdlp-website-scan-modal" data-news-thinking-modal hidden>
+		<div class="bdlp-website-scan-modal-card" role="dialog" aria-modal="true" aria-live="polite">
+			<div class="bdlp-website-scan-spinner" aria-hidden="true"></div>
+			<div>
+				<p class="bdlp-agent-eyebrow">Industry News Scan</p>
+				<h3>Fresh news is being scanned, please wait.</h3>
+				<p>Astro is checking preferred sources and feed signals so Kimi can use trend-aware context. Please do not click away while this is running.</p>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		const sourceForm = document.querySelector("[data-news-source-form]");
+		const sourceStatus = document.querySelector("[data-news-source-status]");
+		const scanForm = document.querySelector("[data-news-scan-form]");
+		const scanStatus = document.querySelector("[data-news-scan-status]");
+		const newsModal = document.querySelector("[data-news-thinking-modal]");
+
+		function showNewsModal() {
+			newsModal?.removeAttribute("hidden");
+		}
+
+		function hideNewsModal() {
+			newsModal?.setAttribute("hidden", "");
+		}
+
+		function setSourceStatus(message, isError = false) {
+			if (!sourceStatus) return;
+			sourceStatus.textContent = message;
+			sourceStatus.classList.toggle("is-error", isError);
+		}
+
+		function jsonPayload(response) {
+			return response.json().catch(() => ({
+				ok: false,
+				message: "The server did not return a readable response. Refresh the page and try again.",
+			}));
+		}
+
+		function validateNewsSourceForm(form) {
+			if (!(form instanceof HTMLFormElement)) return "The news source form is not ready. Refresh the page and try again.";
+			const urlField = form.querySelector("[name='url']");
+			if (!(urlField instanceof HTMLInputElement)) return "The RSS or Atom URL field is missing. Refresh the page and try again.";
+			const rawUrl = urlField.value.trim();
+			if (!rawUrl) return "Add an RSS or Atom feed URL before saving this source.";
+
+			try {
+				const parsed = new URL(rawUrl);
+				if (!["http:", "https:"].includes(parsed.protocol)) return "News source URLs must start with http:// or https://.";
+			} catch {
+				return "Use a full RSS or Atom feed URL, for example https://example.com/feed.xml.";
+			}
+
+			return "";
+		}
+
+		sourceForm?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			const form = event.currentTarget;
+			const validationMessage = validateNewsSourceForm(form);
+			if (validationMessage) {
+				setSourceStatus(validationMessage, true);
+				return;
+			}
+
+			const submitButton = sourceForm.querySelector("button[type='submit']");
+			if (submitButton instanceof HTMLButtonElement) submitButton.disabled = true;
+			setSourceStatus("Saving source...");
+			const formData = new FormData(form);
+			try {
+				const response = await fetch("/api/news-sources", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						label: formData.get("label"),
+						url: formData.get("url"),
+						source_type: "rss",
+						notes: formData.get("notes"),
+						enabled: formData.has("enabled"),
+					}),
+				});
+				const payload = await jsonPayload(response);
+				if (!response.ok || !payload.ok) throw new Error(payload.message || "News source could not be saved.");
+				setSourceStatus("Source saved. Refreshing the source list...");
+				window.bdlpNavigateStable("/industry-news/?source=added");
+			} catch (error) {
+				if (submitButton instanceof HTMLButtonElement) submitButton.disabled = false;
+				setSourceStatus(error instanceof Error ? error.message : "News source could not be saved.", true);
+			}
+		});
+
+		document.querySelectorAll("[data-news-source-toggle]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-news-source-toggle");
+				const isEnabled = button.getAttribute("data-news-source-enabled") === "1";
+				if (!id) {
+					setSourceStatus("This source is missing an id. Refresh the page and try again.", true);
+					return;
+				}
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				setSourceStatus(isEnabled ? "Pausing source..." : "Enabling source...");
+				try {
+					const response = await fetch(`/api/news-sources/${encodeURIComponent(id)}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ enabled: !isEnabled }),
+					});
+					const payload = await jsonPayload(response);
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "News source could not be updated.");
+					setSourceStatus("Source updated. Refreshing the source list...");
+					window.bdlpNavigateStable("/industry-news/?source=updated");
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+					setSourceStatus(error instanceof Error ? error.message : "News source could not be updated.", true);
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-news-source-delete]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-news-source-delete");
+				if (!id) {
+					setSourceStatus("This source is missing an id. Refresh the page and try again.", true);
+					return;
+				}
+				if (!window.confirm("Delete this news source?")) return;
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				setSourceStatus("Deleting source...");
+				try {
+					const response = await fetch(`/api/news-sources/${encodeURIComponent(id)}`, {
+						method: "DELETE",
+					});
+					const payload = await jsonPayload(response);
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "News source could not be deleted.");
+					setSourceStatus("Source deleted. Refreshing the source list...");
+					window.bdlpNavigateStable("/industry-news/?source=deleted");
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+					setSourceStatus(error instanceof Error ? error.message : "News source could not be deleted.", true);
+				}
+			});
+		});
+
+		scanForm?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			const scanButton = scanForm.querySelector("button[type='submit']");
+			if (scanButton instanceof HTMLButtonElement) scanButton.disabled = true;
+			if (scanStatus) scanStatus.textContent = "Running news scan. Please do not click away while this is running.";
+			showNewsModal();
+			try {
+				const response = await fetch("/api/news-scan/run", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: "{}",
+				});
+				const payload = await response.json();
+				if (!response.ok || !payload.ok) throw new Error(payload.run?.message || payload.message || "News scan failed.");
+				window.bdlpNavigateStable("/industry-news/?news_scan=1");
+			} catch (error) {
+				hideNewsModal();
+				if (scanButton instanceof HTMLButtonElement) scanButton.disabled = false;
+				if (scanStatus) scanStatus.textContent = error instanceof Error ? error.message : "News scan failed.";
+			}
+		});
+	</script>
+</AppShell>

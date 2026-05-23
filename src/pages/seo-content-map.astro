@@ -1,0 +1,604 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import TabButton from "../components/TabButton.astro";
+import { getBusinessProfile } from "../server/business-profile-db";
+import { getLatestSeoContentMap } from "../server/seo-map-db";
+
+const profile = getBusinessProfile();
+const map = getLatestSeoContentMap();
+const keywords = map?.payload.keywords || [];
+const topKeywords = keywords.slice(0, 80);
+const clusters = map?.payload.clusters || [];
+const readyCount = keywords.filter((keyword) => keyword.intent_stage === "ready_to_work").length;
+const comparingCount = keywords.filter((keyword) => keyword.intent_stage === "comparing").length;
+const learningCount = keywords.length - readyCount - comparingCount;
+const intentColumns = [
+	{
+		label: "Ready To Work",
+		description: "Highest transactional intent. Build service, offer, audit, pricing, and contact-led pages.",
+		keywords: topKeywords.filter((keyword) => keyword.intent_stage === "ready_to_work"),
+	},
+	{
+		label: "Comparing Options",
+		description: "Commercial investigation. Build comparison pages, alternatives, buyer guides, and proof-led posts.",
+		keywords: topKeywords.filter((keyword) => keyword.intent_stage === "comparing"),
+	},
+	{
+		label: "Problem Aware",
+		description: "They know something is wrong. Build problem/solution articles and diagnostic content.",
+		keywords: topKeywords.filter((keyword) => keyword.intent_stage === "problem_aware"),
+	},
+	{
+		label: "Learning",
+		description: "Newer searchers. Build guides, FAQs, checklists, explainers, and educational posts.",
+		keywords: topKeywords.filter((keyword) => keyword.intent_stage === "learning"),
+	},
+];
+---
+
+<AppShell
+	active="seo-content-map"
+	eyebrow="Context Profile"
+	title="SEO Content Map"
+	intro="Generate keyword clusters, rank phrases by transactional intent, and map content for people who are learning, comparing, and ready to work with the company."
+>
+	<section class="bdlp-panel bdlp-seo-map-shell">
+		<div class="bdlp-panel-heading">
+			<div>
+				<p class="bdlp-page-eyebrow">Keyword Research</p>
+				<h2>Generate A Full-Funnel SEO Plan</h2>
+				<p class="bdlp-panel-copy">
+					The map uses Business Context, Website Context, Personas, and Research Briefs where available. It scores phrases by buying intent so bottom-funnel pages do not get buried under broad blog topics.
+				</p>
+			</div>
+		</div>
+
+		<form class="bdlp-seo-map-form" data-seo-map-form>
+			<label class="bdlp-seo-map-field bdlp-seo-map-field--seed">
+				<span>Seed Theme</span>
+				<input name="seed_theme" value={profile.industry || ""} placeholder="Example: custom WordPress development, email productivity, online security" />
+			</label>
+			<label class="bdlp-seo-map-field bdlp-seo-map-field--focus">
+				<span>Service Focus</span>
+				<input name="service_focus" value="" placeholder="Optional: focus one offer or service" />
+			</label>
+			<label class="bdlp-seo-map-field bdlp-seo-map-field--region">
+				<span>Target Region</span>
+				<input name="target_region" value={profile.target_region || ""} placeholder="Example: South Africa, Cape Town, Johannesburg" />
+			</label>
+			<button class="button button-primary" type="submit" data-seo-map-submit>Generate SEO Map</button>
+		</form>
+		<p class="bdlp-empty-copy" data-seo-map-status>
+			{map ? `Latest map generated ${new Date(map.payload.generated_at).toLocaleString()}.` : "No SEO content map generated yet."}
+		</p>
+	</section>
+
+	{map ? (
+		<>
+			<section class="bdlp-panel bdlp-seo-scoreboard">
+				<div>
+					<span>Total Keywords</span>
+					<strong>{keywords.length}</strong>
+				</div>
+				<div>
+					<span>Ready To Work</span>
+					<strong>{readyCount}</strong>
+				</div>
+				<div>
+					<span>Comparing</span>
+					<strong>{comparingCount}</strong>
+				</div>
+				<div>
+					<span>Learning</span>
+					<strong>{learningCount}</strong>
+				</div>
+			</section>
+
+			<div class="bdlp-tab-shell bdlp-seo-tabs" data-tab-group data-tab-default="map">
+				<section class="bdlp-panel">
+					<div class="bdlp-panel-heading">
+						<div>
+							<p class="bdlp-page-eyebrow">SEO Workspace</p>
+							<h2>Review The Map In Sections</h2>
+							<p class="bdlp-panel-copy">Use the buttons to switch between the visual content map, buying-intent columns, page map rows, and the detailed phrase audit.</p>
+						</div>
+					</div>
+					<div class="bdlp-tab-list" role="tablist" aria-label="SEO content map sections">
+						<TabButton tab="map" label="SEO Content Map" description="Mindmap-style topic clusters." active />
+						<TabButton tab="intent" label="Transactional Intent" description="Keyword columns by buying stage." />
+						<TabButton tab="pages" label="Page Map" description="Row-style content plan." />
+						<TabButton tab="details" label="Details" description="Full keyword phrase audit." />
+					</div>
+				</section>
+
+				<section class="bdlp-tab-panel is-active" data-tab-panel="map">
+					<section class="bdlp-panel">
+						<div class="bdlp-panel-heading">
+							<div>
+								<p class="bdlp-page-eyebrow">Mindmap</p>
+								<h2>{map.title}</h2>
+								<p class="bdlp-panel-copy">{map.payload.summary}</p>
+							</div>
+						</div>
+						<div class="bdlp-seo-mindmap">
+							<div class="bdlp-seo-root">
+								<strong>{profile.business_name || "Business"}</strong>
+								<span>SEO Content Map</span>
+							</div>
+							<div class="bdlp-seo-cluster-grid">
+								{clusters.map((cluster) => (
+									<article class="bdlp-seo-cluster">
+										<h3>{cluster.label}</h3>
+										<p>{cluster.commercial_angle}</p>
+										<div class="bdlp-seo-branch-row">
+											<div>
+												<strong>Ready</strong>
+												{cluster.keywords.filter((keyword) => keyword.intent_stage === "ready_to_work").slice(0, 4).map((keyword) => (
+													<span>{keyword.phrase} <small>{keyword.transactional_intent_score}</small></span>
+												))}
+											</div>
+											<div>
+												<strong>Compare</strong>
+												{cluster.keywords.filter((keyword) => keyword.intent_stage === "comparing").slice(0, 4).map((keyword) => (
+													<span>{keyword.phrase} <small>{keyword.transactional_intent_score}</small></span>
+												))}
+											</div>
+											<div>
+												<strong>Learn</strong>
+												{cluster.keywords.filter((keyword) => keyword.intent_stage === "learning" || keyword.intent_stage === "problem_aware").slice(0, 4).map((keyword) => (
+													<span>{keyword.phrase} <small>{keyword.transactional_intent_score}</small></span>
+												))}
+											</div>
+										</div>
+									</article>
+								))}
+							</div>
+						</div>
+					</section>
+				</section>
+
+				<section class="bdlp-tab-panel" data-tab-panel="intent" hidden>
+					<section class="bdlp-panel">
+						<div class="bdlp-panel-heading">
+							<div>
+								<p class="bdlp-page-eyebrow">Transactional Intent</p>
+								<h2>Keyword Phrases By Buying Intent Level</h2>
+								<p class="bdlp-panel-copy">Each column represents a different searcher stage. Work from right-to-left for authority, and left-to-right for revenue intent.</p>
+							</div>
+						</div>
+						<div class="bdlp-seo-intent-board">
+							{intentColumns.map((column) => (
+								<div class="bdlp-seo-intent-column">
+									<header>
+										<strong>{column.label}</strong>
+										<span>{column.keywords.length} phrases</span>
+										<p>{column.description}</p>
+									</header>
+									<div class="bdlp-seo-intent-list">
+										{column.keywords.length ? column.keywords.map((keyword) => (
+											<article class="bdlp-seo-keyword-card">
+												<div>
+													<strong>{keyword.phrase}</strong>
+													<span>{keyword.transactional_intent_score}</span>
+												</div>
+												<p>{keyword.content_type}</p>
+												<small>{keyword.cta}</small>
+												<code>{keyword.recommended_page}</code>
+											</article>
+										)) : (
+											<p class="bdlp-empty-copy">No phrases in this intent level yet.</p>
+										)}
+									</div>
+								</div>
+							))}
+						</div>
+					</section>
+				</section>
+
+				<section class="bdlp-tab-panel" data-tab-panel="pages" hidden>
+					<section class="bdlp-panel">
+						<div class="bdlp-panel-heading">
+							<div>
+								<p class="bdlp-page-eyebrow">Content Plan</p>
+								<h2>SEO Content Map Rows</h2>
+								<p class="bdlp-panel-copy">Each row is a topic cluster. Use the mapped pages to cover informational, comparison, and ready-to-work searches without mixing every intent into one article.</p>
+							</div>
+						</div>
+						<div class="bdlp-seo-plan-rows">
+							{clusters.map((cluster) => (
+								<article class="bdlp-seo-plan-row">
+									<div class="bdlp-seo-plan-row-head">
+										<span>Topic Cluster</span>
+										<h3>{cluster.label}</h3>
+										<p>{cluster.commercial_angle}</p>
+									</div>
+									<div class="bdlp-seo-plan-row-pillar">
+										<span>Pillar</span>
+										<strong>{cluster.pillar_title}</strong>
+									</div>
+									<div class="bdlp-seo-plan-row-actions">
+										{cluster.content_plan.map((item) => (
+											<div class="bdlp-seo-plan-action">
+												<div>
+													<strong>{item.type}</strong>
+													<span>{item.intent}</span>
+												</div>
+												<p>{item.title}</p>
+												<small>Primary keyword: {item.primary_keyword}</small>
+												<small>CTA: {item.cta}</small>
+											</div>
+										))}
+									</div>
+								</article>
+							))}
+						</div>
+					</section>
+				</section>
+
+				<section class="bdlp-tab-panel" data-tab-panel="details" hidden>
+					<section class="bdlp-panel">
+						<div class="bdlp-panel-heading">
+							<div>
+								<p class="bdlp-page-eyebrow">Detailed Ranking</p>
+								<h2>All Phrases In Row Format</h2>
+							</div>
+						</div>
+						<div class="bdlp-seo-keyword-rows">
+							{topKeywords.map((keyword) => (
+								<article class="bdlp-seo-keyword-row">
+									<div>
+										<span>Score</span>
+										<strong>{keyword.transactional_intent_score}</strong>
+									</div>
+									<div>
+										<span>Keyword</span>
+										<strong>{keyword.phrase}</strong>
+										<small>{keyword.intent_label}</small>
+									</div>
+										<div>
+										<span>Content</span>
+										<strong>{keyword.content_type}</strong>
+										<small>{keyword.cta}</small>
+									</div>
+									<div>
+										<span>Page</span>
+										<code>{keyword.recommended_page}</code>
+									</div>
+								</article>
+							))}
+						</div>
+					</section>
+				</section>
+			</div>
+		</>
+	) : (
+		<section class="bdlp-empty-state">
+			<p>Generate a map to see keyword clusters, buying-intent rankings, and the SEO content plan.</p>
+		</section>
+	)}
+</AppShell>
+
+<script>
+	const form = document.querySelector("[data-seo-map-form]");
+	const status = document.querySelector("[data-seo-map-status]");
+	const submit = document.querySelector("[data-seo-map-submit]");
+
+	form?.addEventListener("submit", async (event) => {
+		event.preventDefault();
+		if (!(form instanceof HTMLFormElement)) return;
+		const data = Object.fromEntries(new FormData(form).entries());
+		if (submit instanceof HTMLButtonElement) submit.disabled = true;
+		if (status) status.textContent = "Generating SEO keyword content map...";
+		try {
+			const response = await fetch("/api/seo-content-map", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(data),
+			});
+			const payload = await response.json();
+			if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not generate SEO map.");
+			if (status) status.textContent = "SEO map generated. Reloading...";
+			window.bdlpReloadStable();
+		} catch (error) {
+			if (status) status.textContent = error instanceof Error ? error.message : "Could not generate SEO map.";
+		} finally {
+			if (submit instanceof HTMLButtonElement) submit.disabled = false;
+		}
+	});
+</script>
+
+<style>
+	.bdlp-seo-map-form {
+		display: grid;
+		grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr) max-content;
+		grid-template-areas:
+			"seed seed seed"
+			"focus region action";
+		gap: 14px;
+		align-items: end;
+		margin-top: 14px;
+	}
+	.bdlp-seo-map-form label {
+		display: grid;
+		gap: 6px;
+		min-width: 0;
+	}
+	.bdlp-seo-map-form span {
+		font-size: 12px;
+		font-weight: 800;
+		text-transform: uppercase;
+		color: var(--bdlp-text-muted);
+	}
+	.bdlp-seo-map-form input {
+		width: 100%;
+		min-width: 0;
+		height: 44px;
+	}
+	.bdlp-seo-map-field--seed {
+		grid-area: seed;
+	}
+	.bdlp-seo-map-field--focus {
+		grid-area: focus;
+	}
+	.bdlp-seo-map-field--region {
+		grid-area: region;
+	}
+	.bdlp-seo-map-form .button {
+		grid-area: action;
+		min-height: 44px;
+		white-space: nowrap;
+	}
+	.bdlp-seo-scoreboard {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 12px;
+	}
+	.bdlp-seo-scoreboard div {
+		border: 1px solid var(--bdlp-border);
+		background: var(--bdlp-surface-2);
+		padding: 14px;
+		border-radius: 8px;
+	}
+	.bdlp-seo-scoreboard span {
+		display: block;
+		color: var(--bdlp-text-muted);
+		font-size: 12px;
+		font-weight: 700;
+		text-transform: uppercase;
+	}
+	.bdlp-seo-scoreboard strong {
+		font-size: 30px;
+	}
+	.bdlp-seo-mindmap {
+		display: grid;
+		gap: 18px;
+	}
+	.bdlp-seo-root {
+		width: min(360px, 100%);
+		margin: 0 auto;
+		padding: 18px;
+		border: 2px solid var(--bdlp-brand-primary);
+		border-radius: 8px;
+		text-align: center;
+		background: var(--bdlp-surface);
+	}
+	.bdlp-seo-root strong,
+	.bdlp-seo-root span {
+		display: block;
+	}
+	.bdlp-seo-cluster-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+		gap: 14px;
+	}
+	.bdlp-seo-cluster {
+		border: 1px solid var(--bdlp-border);
+		border-radius: 8px;
+		padding: 14px;
+		background: var(--bdlp-surface);
+	}
+	.bdlp-seo-cluster h3 {
+		margin: 0 0 8px;
+	}
+	.bdlp-seo-branch-row {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 8px;
+		margin-top: 12px;
+	}
+	.bdlp-seo-branch-row div {
+		display: grid;
+		gap: 6px;
+		align-content: start;
+	}
+	.bdlp-seo-branch-row span {
+		display: block;
+		padding: 8px;
+		border: 1px solid var(--bdlp-border);
+		border-radius: 6px;
+		background: var(--bdlp-surface-2);
+		font-size: 12px;
+		line-height: 1.35;
+	}
+	.bdlp-seo-branch-row small {
+		float: right;
+		font-weight: 800;
+		color: var(--bdlp-brand-primary);
+	}
+	.bdlp-seo-intent-board {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(220px, 1fr));
+		gap: 12px;
+		align-items: start;
+	}
+	.bdlp-seo-intent-column {
+		border: 1px solid var(--bdlp-border);
+		border-radius: 8px;
+		background: var(--bdlp-surface);
+		overflow: hidden;
+	}
+	.bdlp-seo-intent-column header {
+		display: grid;
+		gap: 6px;
+		padding: 12px;
+		background: color-mix(in srgb, var(--bdlp-brand-primary) 9%, var(--bdlp-surface-2));
+		border-bottom: 1px solid var(--bdlp-border);
+	}
+	.bdlp-seo-intent-column header strong {
+		font-size: 16px;
+	}
+	.bdlp-seo-intent-column header span,
+	.bdlp-seo-intent-column header p {
+		margin: 0;
+		font-size: 12px;
+		color: var(--bdlp-text-muted);
+	}
+	.bdlp-seo-intent-list {
+		display: grid;
+		gap: 8px;
+		max-height: 680px;
+		overflow: auto;
+		padding: 10px;
+	}
+	.bdlp-seo-keyword-card {
+		display: grid;
+		gap: 7px;
+		padding: 10px;
+		border: 1px solid var(--bdlp-border-soft);
+		border-radius: 7px;
+		background: var(--bdlp-surface-2);
+	}
+	.bdlp-seo-keyword-card div {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 8px;
+		align-items: start;
+	}
+	.bdlp-seo-keyword-card div span {
+		display: inline-grid;
+		place-items: center;
+		min-width: 34px;
+		height: 28px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--bdlp-brand-primary) 14%, var(--bdlp-surface));
+		color: var(--bdlp-brand-primary);
+		font-weight: 700;
+	}
+	.bdlp-seo-keyword-card p,
+	.bdlp-seo-keyword-card small {
+		margin: 0;
+		color: var(--bdlp-text-muted);
+	}
+	.bdlp-seo-keyword-card code {
+		white-space: normal;
+		word-break: break-word;
+	}
+	.bdlp-seo-plan-rows,
+	.bdlp-seo-keyword-rows {
+		display: grid;
+		gap: 10px;
+	}
+	.bdlp-seo-plan-row {
+		display: grid;
+		grid-template-columns: minmax(220px, 0.95fr) minmax(180px, 0.7fr) minmax(360px, 2fr);
+		gap: 12px;
+		align-items: stretch;
+		padding: 12px;
+		border: 1px solid var(--bdlp-border);
+		border-radius: 8px;
+		background: var(--bdlp-surface);
+	}
+	.bdlp-seo-plan-row-head,
+	.bdlp-seo-plan-row-pillar,
+	.bdlp-seo-plan-row-actions {
+		display: grid;
+		gap: 8px;
+		align-content: start;
+	}
+	.bdlp-seo-plan-row-head span,
+	.bdlp-seo-plan-row-pillar span,
+	.bdlp-seo-keyword-row span {
+		font-size: 11px;
+		font-weight: 800;
+		letter-spacing: 0.02em;
+		text-transform: uppercase;
+		color: var(--bdlp-text-muted);
+	}
+	.bdlp-seo-plan-row-head h3,
+	.bdlp-seo-plan-row-head p {
+		margin: 0;
+	}
+	.bdlp-seo-plan-row-pillar {
+		padding: 10px;
+		border: 1px solid var(--bdlp-border-soft);
+		border-radius: 7px;
+		background: var(--bdlp-surface-2);
+	}
+	.bdlp-seo-plan-row-actions {
+		gap: 8px;
+	}
+	.bdlp-seo-plan-action {
+		display: grid;
+		gap: 5px;
+		padding: 10px;
+		border: 1px solid var(--bdlp-border-soft);
+		border-radius: 7px;
+		background: color-mix(in srgb, var(--bdlp-surface-2) 88%, transparent);
+	}
+	.bdlp-seo-plan-action div {
+		display: flex;
+		gap: 8px;
+		justify-content: space-between;
+		align-items: center;
+	}
+	.bdlp-seo-plan-action p,
+	.bdlp-seo-plan-action small {
+		margin: 0;
+	}
+	.bdlp-seo-plan-action span,
+	.bdlp-seo-plan-action small {
+		color: var(--bdlp-text-muted);
+	}
+	.bdlp-seo-keyword-row {
+		display: grid;
+		grid-template-columns: 80px minmax(240px, 1.2fr) minmax(220px, 1fr) minmax(180px, 0.8fr);
+		gap: 12px;
+		padding: 12px;
+		border: 1px solid var(--bdlp-border);
+		border-radius: 8px;
+		background: var(--bdlp-surface);
+	}
+	.bdlp-seo-keyword-row div {
+		display: grid;
+		gap: 5px;
+		align-content: start;
+	}
+	.bdlp-seo-keyword-row small {
+		color: var(--bdlp-text-muted);
+	}
+	.bdlp-seo-keyword-row code {
+		white-space: normal;
+		word-break: break-word;
+	}
+	@media (max-width: 980px) {
+		.bdlp-seo-scoreboard,
+		.bdlp-seo-branch-row,
+		.bdlp-seo-intent-board,
+		.bdlp-seo-plan-row,
+		.bdlp-seo-keyword-row {
+			grid-template-columns: 1fr;
+		}
+		.bdlp-seo-map-form {
+			grid-template-columns: 1fr;
+			grid-template-areas:
+				"seed"
+				"focus"
+				"region"
+				"action";
+		}
+		.bdlp-seo-map-form .button {
+			width: 100%;
+			justify-content: center;
+		}
+	}
+</style>

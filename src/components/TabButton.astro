@@ -1,0 +1,22 @@
+---
+type Props = {
+	tab: string;
+	label: string;
+	description: string;
+	active?: boolean;
+};
+
+const { tab, label, description, active = false } = Astro.props;
+---
+
+<button
+	type="button"
+	class:list={["bdlp-tab-button", { "is-active": active }]}
+	role="tab"
+	data-tab-target={tab}
+	aria-selected={active ? "true" : "false"}
+	tabindex={active ? "0" : "-1"}
+>
+	<span class="bdlp-tab-button-label">{label}</span>
+	<span class="bdlp-tab-button-copy">{description}</span>
+</button>

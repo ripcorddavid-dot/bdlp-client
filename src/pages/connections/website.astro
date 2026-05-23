@@ -1,0 +1,271 @@
+---
+import AppShell from "../../layouts/AppShell.astro";
+import { getWebsiteConnections } from "../../server/website-connection-db";
+
+const connections = getWebsiteConnections();
+const readyCount = connections.filter((item) => item.status === "ready" || item.status === "verified").length;
+const statusLabels = {
+	needs_login: "Needs setup",
+	verified: "Verified",
+	ready: "Ready to post",
+	failed: "Needs attention",
+};
+---
+
+<AppShell
+	active="connection-website"
+	eyebrow="Website Publishing"
+	title="Website / WordPress Connection"
+	intro="Add WordPress REST API access so approved blog content can be posted to a client website."
+>
+	<section class="bdlp-workspace-panel bdlp-connections-hero bdlp-connection-setup-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">WordPress Publishing</p>
+			<h2>Connect the website that should receive approved blog posts.</h2>
+			<p class="bdlp-panel-copy">
+				Use a WordPress Application Password for a publishing user. Avoid storing the normal admin password here.
+			</p>
+		</div>
+		<div class="bdlp-connections-health">
+			<div>
+				<span>Saved</span>
+				<strong>{connections.length}</strong>
+			</div>
+			<div>
+				<span>Verified</span>
+				<strong>{readyCount}</strong>
+			</div>
+			<div>
+				<span>Platform</span>
+				<strong>WP</strong>
+			</div>
+		</div>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Website Login Details</h3>
+			<p>WordPress Application Passwords live under Users -> Profile -> Application Passwords in wp-admin.</p>
+		</div>
+		<form class="bdlp-business-form bdlp-connection-form" data-website-connection-form>
+			<div class="bdlp-form-grid">
+				<label class="bdlp-lead-console-field">
+					<span>Site Label</span>
+					<input type="text" name="site_label" placeholder="Example: Client WordPress site" required />
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>Website URL</span>
+					<input type="url" name="site_url" placeholder="https://example.com" required />
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>Platform</span>
+					<select name="platform">
+						<option value="wordpress" selected>WordPress</option>
+						<option value="manual">Manual handoff</option>
+					</select>
+				</label>
+			</div>
+			<div class="bdlp-form-grid">
+				<label class="bdlp-lead-console-field">
+					<span>WordPress Username</span>
+					<input type="text" name="username" autocomplete="username" placeholder="editor@example.com" />
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>Application Password</span>
+					<input type="password" name="application_password" autocomplete="new-password" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx" />
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>Auth Method</span>
+					<select name="auth_type">
+						<option value="wordpress_application_password" selected>WordPress Application Password</option>
+						<option value="n8n_credential">n8n credential vault</option>
+						<option value="manual">Manual publishing handoff</option>
+					</select>
+				</label>
+			</div>
+			<div class="bdlp-form-grid">
+				<label class="bdlp-lead-console-field">
+					<span>REST API Base</span>
+					<input type="url" name="api_base_url" placeholder="https://example.com/wp-json" />
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>n8n Credential Name</span>
+					<input type="text" name="credential_name" placeholder="wordpress-client-site" />
+				</label>
+				<label class="bdlp-lead-console-field">
+					<span>Status</span>
+					<select name="status">
+						<option value="needs_login">Needs setup</option>
+						<option value="verified">Verified</option>
+						<option value="ready">Ready to post</option>
+						<option value="failed">Needs attention</option>
+					</select>
+				</label>
+			</div>
+			<div class="bdlp-form-grid">
+				<label class="bdlp-choice-card">
+					<input type="checkbox" name="can_publish_posts" value="1" checked />
+					<span>Can publish posts</span>
+				</label>
+				<label class="bdlp-choice-card">
+					<input type="checkbox" name="can_publish_pages" value="1" />
+					<span>Can publish pages</span>
+				</label>
+			</div>
+			<label class="bdlp-lead-console-field">
+				<span>Setup Notes</span>
+				<textarea name="notes" rows="4" placeholder="Role, 2FA owner, publishing limits, required categories, or review rules."></textarea>
+			</label>
+			<div class="bdlp-lead-console-actions">
+				<button type="submit" class="button button-primary">Save Website Connection</button>
+				<p class="bdlp-card-copy" data-website-connection-status aria-live="polite"></p>
+			</div>
+		</form>
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Saved Websites</h3>
+			<p>Verify WordPress access before marking a site ready for automated publishing.</p>
+		</div>
+		{connections.length === 0 ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">No website connection has been saved yet.</p>
+			</div>
+		) : (
+			<div class="bdlp-connections-grid">
+				{connections.map((connection) => (
+					<article class={`bdlp-connection-card is-${connection.status}`}>
+						<div class="bdlp-channel-card-top">
+							<h3>{connection.site_label}</h3>
+							<span class="bdlp-chip">{statusLabels[connection.status]}</span>
+						</div>
+						<p class="bdlp-empty-copy">{connection.site_url}</p>
+						<p class="bdlp-empty-copy">{connection.username || connection.credential_name || "No publishing identity saved."}</p>
+						<p class="bdlp-empty-copy">{connection.secret_present ? "Application Password saved." : "No Application Password saved."}</p>
+						{connection.last_verified_message && <p class="bdlp-empty-copy">{connection.last_verified_message}</p>}
+						<div class="bdlp-lead-console-actions">
+							<button type="button" class="button" data-website-verify={connection.id}>Verify WordPress</button>
+							<button type="button" class="button" data-website-ready={connection.id}>Mark Ready</button>
+							<button type="button" class="button-link-delete" data-website-delete={connection.id}>Delete</button>
+						</div>
+					</article>
+				))}
+			</div>
+		)}
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Publishing Flow</h3>
+			<p>Approved blog drafts can be handed to WordPress through the REST API or through n8n using this saved connection.</p>
+		</div>
+		<div class="bdlp-connection-flow">
+			<span>Approved Blog Draft</span>
+			<i></i>
+			<span>Astro / n8n Handoff</span>
+			<i></i>
+			<span>WordPress REST API</span>
+			<i></i>
+			<span>Published Website Post</span>
+		</div>
+	</section>
+
+	<script>
+		const form = document.querySelector("[data-website-connection-form]");
+		const status = document.querySelector("[data-website-connection-status]");
+
+		function setStatus(message, isError = false) {
+			if (!status) return;
+			status.textContent = message;
+			status.classList.toggle("is-error", isError);
+		}
+
+		async function readJson(response) {
+			return response.json().catch(() => ({ ok: false, message: "The server did not return a readable response." }));
+		}
+
+		form?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(form instanceof HTMLFormElement)) return;
+			if (!form.reportValidity()) return;
+			const submit = form.querySelector("button[type='submit']");
+			if (submit instanceof HTMLButtonElement) submit.disabled = true;
+			setStatus("Saving website connection...");
+			try {
+				const payload = Object.fromEntries(new FormData(form).entries());
+				const canPublishPosts = form.querySelector("[name='can_publish_posts']");
+				const canPublishPages = form.querySelector("[name='can_publish_pages']");
+				payload.can_publish_posts = canPublishPosts instanceof HTMLInputElement && canPublishPosts.checked ? "1" : "0";
+				payload.can_publish_pages = canPublishPages instanceof HTMLInputElement && canPublishPages.checked ? "1" : "0";
+				const response = await fetch("/api/website-connections", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(payload),
+				});
+				const result = await readJson(response);
+				if (!response.ok || !result.ok) throw new Error(result.message || "Website connection could not be saved.");
+				window.bdlpNavigateStable("/connections/website/?connection_saved=1");
+			} catch (error) {
+				if (submit instanceof HTMLButtonElement) submit.disabled = false;
+				setStatus(error instanceof Error ? error.message : "Website connection could not be saved.", true);
+			}
+		});
+
+		document.querySelectorAll("[data-website-verify]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-website-verify");
+				if (!id) return;
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				setStatus("Verifying WordPress REST access...");
+				try {
+					const response = await fetch(`/api/website-connections/${encodeURIComponent(id)}/verify`, { method: "POST" });
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || result.connection?.last_verified_message || "Verification failed.");
+					window.bdlpNavigateStable("/connections/website/?connection_verified=1");
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+					setStatus(error instanceof Error ? error.message : "Verification failed.", true);
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-website-ready]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-website-ready");
+				if (!id) return;
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				try {
+					const response = await fetch(`/api/website-connections/${encodeURIComponent(id)}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ status: "ready" }),
+					});
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Website connection could not be marked ready.");
+					window.bdlpNavigateStable("/connections/website/?connection_ready=1");
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+					setStatus(error instanceof Error ? error.message : "Website connection could not be marked ready.", true);
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-website-delete]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-website-delete");
+				if (!id || !window.confirm("Delete this website connection?")) return;
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				try {
+					const response = await fetch(`/api/website-connections/${encodeURIComponent(id)}`, { method: "DELETE" });
+					const result = await readJson(response);
+					if (!response.ok || !result.ok) throw new Error(result.message || "Website connection could not be deleted.");
+					window.bdlpNavigateStable("/connections/website/?connection_deleted=1");
+				} catch (error) {
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+					setStatus(error instanceof Error ? error.message : "Website connection could not be deleted.", true);
+				}
+			});
+		});
+	</script>
+</AppShell>

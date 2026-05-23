@@ -1,0 +1,107 @@
+---
+import type { ResearchBrief } from "../server/research-db";
+
+type Props = {
+	brief: ResearchBrief;
+};
+
+const { brief } = Astro.props;
+const sections = Object.entries(brief.sections || {});
+---
+
+<article class="bdlp-research-report">
+	<header class="bdlp-research-report-head">
+		<div>
+			<p class="bdlp-agent-eyebrow">Research Brief</p>
+			<h2>{brief.business}</h2>
+			<p class="bdlp-card-copy">{brief.industry} | {brief.region}</p>
+		</div>
+		<span class="bdlp-research-method">{brief.method}</span>
+	</header>
+
+	{sections.length > 0 && (
+		<nav class="bdlp-report-toc" aria-label="Research brief sections">
+			{sections.map(([key, section]) => (
+				<a href={`#research-${key}`}>{section.title}</a>
+			))}
+		</nav>
+	)}
+
+	{sections.map(([key, section]) => (
+		<section class="bdlp-report-section" id={`research-${key}`}>
+			<h3>{section.title}</h3>
+
+			{section.items && section.items.length > 0 && (
+				<ul class="bdlp-detail-list">
+					{section.items.map((item) => <li>{item}</li>)}
+				</ul>
+			)}
+
+			{section.competitors && section.competitors.length > 0 && (
+				<div class="bdlp-competitor-table-wrap">
+					<table class="bdlp-competitor-table">
+						<thead>
+							<tr>
+								<th>Competitor</th>
+								<th>Strengths</th>
+								<th>Gaps</th>
+								<th>Evidence</th>
+								<th>Benchmark</th>
+							</tr>
+						</thead>
+						<tbody>
+							{section.competitors.map((competitor) => (
+								<tr>
+									<td>
+										<strong>{competitor.name}</strong>
+										{competitor.url && <a href={competitor.url} target="_blank" rel="noreferrer">Open source</a>}
+									</td>
+									<td>{competitor.strengths}</td>
+									<td>{competitor.gaps}</td>
+									<td>{competitor.evidence || competitor.snippet || competitor.source}</td>
+									<td>
+										{competitor.benchmark && (
+											<ul class="bdlp-detail-list">
+												{Object.entries(competitor.benchmark).map(([label, value]) => (
+													<li><strong>{label.replaceAll("_", " ")}:</strong> {value}</li>
+												))}
+											</ul>
+										)}
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			)}
+
+			{section.citations && section.citations.length > 0 && (
+				<div class="bdlp-tag-row">
+					{section.citations.map((citation) => (
+						<a class="bdlp-tag" href={citation.url} target="_blank" rel="noreferrer">
+							{citation.label} | {citation.type}
+						</a>
+					))}
+				</div>
+			)}
+
+			{section.queries && section.queries.length > 0 && (
+				<div class="bdlp-tag-row">
+					{section.queries.map((query) => <span class="bdlp-tag">{query}</span>)}
+				</div>
+			)}
+
+			{section.files && section.files.length > 0 && (
+				<div class="bdlp-research-snapshot-grid">
+					{section.files.map((file) => (
+						<div class="bdlp-signal-card">
+							<span class="bdlp-chip">File</span>
+							<h3>{file.title}</h3>
+							<p class="bdlp-panel-copy">{file.body}</p>
+						</div>
+					))}
+				</div>
+			)}
+		</section>
+	))}
+</article>

@@ -1,0 +1,23 @@
+.bdlp-agent-app button,
+.bdlp-agent-app input,
+.bdlp-agent-app textarea,
+.bdlp-agent-app select {
+	font: inherit;
+}
+
+.bdlp-agent-app button {
+	letter-spacing: 0;
+}
+
+.bdlp-nav-links a[href^="/"]:not(.active) {
+	cursor: pointer;
+}
+
+.bdlp-save-status {
+	min-height: 20px;
+}
+
+.bdlp-astro-muted-link {
+	color: inherit;
+	text-decoration: none;
+}

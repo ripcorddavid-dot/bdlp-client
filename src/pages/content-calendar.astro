@@ -1,0 +1,876 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import { blogEditorialPackageSummary } from "../server/blog-editorial-pipeline";
+import {
+	contentChannelProfiles,
+	contentStatusLabels,
+	prepareCalendarContext,
+	type ContentChannel,
+	type ContentCalendarItem,
+	type ContentStatus,
+} from "../server/content-calendar-db";
+import { getScheduleTimezone } from "../server/env";
+import { parseSourceReferences, sourceReferenceOriginLabel, type SourceReferenceRecord } from "../server/source-reference-utils";
+
+const calendar = prepareCalendarContext(Astro.url.searchParams.get("content_month"), { statuses: ["draft", "review"] });
+const scheduleTimezone = getScheduleTimezone();
+const channelKeys: ContentChannel[] = ["x", "linkedin", "threads", "newsletter", "blog"];
+const statusOptions: ContentStatus[] = ["draft", "review", "approved", "sending", "published", "failed"];
+const monthCreateValue = `${calendar.current_month}-12T09:00`;
+const starterBody = `<section><h1>Newsletter update</h1><p>Draft the approved newsletter copy here.</p></section>`;
+
+function inputDateTime(value: string): string {
+	return value ? value.replace(" ", "T").slice(0, 16) : "";
+}
+
+function statusAction(status: ContentStatus): { label: string; status: ContentStatus } {
+	if (status === "draft") return { label: "Review", status: "review" };
+	return { label: "Approve", status: "approved" };
+}
+
+function emptyMessage(): string {
+	return calendar.items.length === 0
+		? "No calendar content is saved yet."
+		: "No scheduled content in this month.";
+}
+
+function sourceReferencesForItem(item: ContentCalendarItem): SourceReferenceRecord[] {
+	return parseSourceReferences(item.source_reference_data || item.source_references || "");
+}
+
+function warningLines(value: unknown): string[] {
+	return String(value || "")
+		.split(/\n+/)
+		.map((line) => line.trim())
+		.filter((line) => line && !/^none$/i.test(line));
+}
+
+function sourceSummary(sources: SourceReferenceRecord[]): string {
+	if (!sources.length) return "";
+	const first = sources[0];
+	return sources.length === 1
+		? `${first.origin_label || sourceReferenceOriginLabel(first.origin)} source`
+		: `${sources.length} sources`;
+}
+---
+
+<AppShell
+	active="content-calendar"
+	eyebrow="Human Review"
+	title="Review Calendar"
+	intro="Review draft newsletters, blogs, and social posts. Approved items move to the Approved Content calendar for scheduling and publishing."
+>
+	{Astro.url.searchParams.has("calendar_saved") && (
+		<div class="bdlp-panel">
+			<p class="bdlp-panel-copy">Calendar item saved. Schedule timezone: {scheduleTimezone}.</p>
+		</div>
+	)}
+
+	{Astro.url.searchParams.has("calendar_deleted") && (
+		<div class="bdlp-panel">
+			<p class="bdlp-panel-copy">Calendar item deleted.</p>
+		</div>
+	)}
+
+	<div class="bdlp-panel bdlp-calendar-runtime-status" data-calendar-runtime-status hidden>
+		<p class="bdlp-panel-copy" data-calendar-message aria-live="polite"></p>
+	</div>
+
+	<div class="bdlp-calendar-image-readiness" data-calendar-image-readiness hidden>
+		<div>
+			<strong data-calendar-image-readiness-title>Image system</strong>
+			<p data-calendar-image-readiness-copy></p>
+		</div>
+		<ul data-calendar-image-readiness-warnings></ul>
+	</div>
+
+	<div class="bdlp-calendar-busy-layer" data-calendar-busy-layer hidden>
+		<div class="bdlp-calendar-busy-scrim"></div>
+		<section class="bdlp-calendar-busy-dialog" role="status" aria-live="polite" aria-label="Image generation in progress">
+			<div class="bdlp-calendar-busy-spinner" aria-hidden="true"></div>
+			<h3 data-calendar-busy-title>Generating image</h3>
+			<p data-calendar-busy-copy>Image generation is running. Keep this tab open.</p>
+			<span data-calendar-busy-elapsed>Starting...</span>
+		</section>
+	</div>
+
+	<div class="bdlp-calendar-alert-layer" data-calendar-alert-layer hidden>
+		<div class="bdlp-calendar-alert-scrim" data-calendar-alert-close></div>
+		<section class="bdlp-calendar-alert-dialog" role="alertdialog" aria-modal="true" aria-label="Action needs attention">
+			<h3 data-calendar-alert-title>Action needs attention</h3>
+			<p data-calendar-alert-copy></p>
+			<button type="button" class="button button-primary" data-calendar-alert-close>Close</button>
+		</section>
+	</div>
+
+	<div class="bdlp-calendar-image-viewer" data-calendar-image-viewer hidden>
+		<div class="bdlp-calendar-image-viewer-scrim" data-calendar-image-viewer-close></div>
+		<section class="bdlp-calendar-image-viewer-stage" role="dialog" aria-modal="true" aria-label="Generated image preview">
+			<button type="button" class="bdlp-calendar-image-viewer-close" data-calendar-image-viewer-close aria-label="Close image preview">X</button>
+			<img data-calendar-image-viewer-img src="" alt="" />
+			<p data-calendar-image-viewer-title></p>
+		</section>
+	</div>
+
+	<section class="bdlp-calendar-page-hero">
+		<div class="bdlp-calendar-page-hero-copy">
+				<span class="bdlp-chip">Human Approval</span>
+				<h2>{calendar.current_month_label}</h2>
+				<p class="bdlp-panel-copy">
+					Draft and review items live here. Once approved, they leave this page and become publishing work in Approved Content.
+				</p>
+				<div class="bdlp-calendar-hero-actions">
+					<button type="button" class="button button-primary" data-calendar-compose-open>Create Single Post</button>
+					<a class="button" href="/approved-content-calendar/">Open Approved Content</a>
+				</div>
+		</div>
+		<div class="bdlp-calendar-kpi-strip">
+			<div>
+				<strong>{calendar.status_counts.draft}</strong>
+				<span>Drafts</span>
+			</div>
+			<div>
+				<strong>{calendar.counts.review}</strong>
+				<span>In Review</span>
+			</div>
+			<div>
+				<strong>{calendar.counts.total}</strong>
+				<span>Review Queue</span>
+			</div>
+			<div>
+				<strong>{calendar.counts.unscheduled}</strong>
+				<span>Unscheduled</span>
+			</div>
+		</div>
+	</section>
+
+	<section class="bdlp-content-calendar bdlp-content-calendar--standalone" data-calendar-root data-calendar-month={calendar.current_month}>
+		<div class="bdlp-content-calendar-head">
+			<div>
+				<h3>{calendar.current_month_label}</h3>
+				<p class="bdlp-card-copy">{calendar.month_items.length} scheduled item{calendar.month_items.length === 1 ? "" : "s"} this month</p>
+				<p class="bdlp-card-copy">Schedule timezone: {scheduleTimezone}</p>
+			</div>
+			<div class="bdlp-content-calendar-nav">
+				<a class="button" href={`/content-calendar/?content_month=${calendar.previous_month}`}>Previous</a>
+				<a class="button" href={`/content-calendar/?content_month=${calendar.today_month}`}>Today</a>
+				<a class="button" href={`/content-calendar/?content_month=${calendar.next_month}`}>Next</a>
+			</div>
+		</div>
+
+		<div class="bdlp-calendar-legend" aria-label="Calendar channels">
+			{channelKeys.map((channel) => (
+				<span class={`bdlp-calendar-legend-item bdlp-calendar-channel--${contentChannelProfiles[channel].className}`}>
+					<i>{contentChannelProfiles[channel].mark}</i>
+					{contentChannelProfiles[channel].label}
+					<strong>{calendar.channel_counts[channel]}</strong>
+				</span>
+			))}
+		</div>
+
+		<div class="bdlp-calendar-grid">
+			{calendar.weekdays.map((weekday) => (
+				<div class="bdlp-calendar-weekday">{weekday}</div>
+			))}
+
+			{calendar.days.map((day) =>
+				day.is_current_month ? (
+					<div class:list={["bdlp-calendar-day", { "has-items": day.items.length > 0, "is-today": day.is_today }]}>
+						<div class="bdlp-calendar-day-top">
+							<strong>{day.day_number}</strong>
+							<span>{day.items.length > 0 ? `${day.items.length} item${day.items.length === 1 ? "" : "s"}` : ""}</span>
+						</div>
+						<div class="bdlp-calendar-events">
+							{day.items.map((item: ContentCalendarItem) => {
+								const action = statusAction(item.status);
+								const itemSources = sourceReferencesForItem(item);
+								const itemSourceSummary = sourceSummary(itemSources);
+								const voiceScore = Number(item.human_voice_score || 0);
+								return (
+									<article class:list={["bdlp-calendar-event", `bdlp-calendar-channel--${item.channel}`, `bdlp-calendar-status--${item.status}`]} data-calendar-card={item.id}>
+										<div class="bdlp-calendar-event-meta">
+											<i>{item.channel_mark}</i>
+											<span>{item.display_time}</span>
+											<em>{item.status_label}</em>
+										</div>
+										{item.image_url ? (
+											<img class="bdlp-calendar-event-image" src={item.image_url} alt={item.title} loading="lazy" data-calendar-image-preview={item.image_url} data-calendar-image-title={item.title} />
+										) : item.image_generation_status !== "none" ? (
+											<span class="bdlp-calendar-image-status">{item.image_generation_status}</span>
+										) : null}
+										<strong>{item.title}</strong>
+										<p>{item.preview_text}</p>
+										{itemSourceSummary || voiceScore ? (
+											<div class="bdlp-calendar-event-signals">
+												{itemSourceSummary && <span>{itemSourceSummary}</span>}
+												{voiceScore ? <span>Voice {voiceScore}/100</span> : null}
+											</div>
+										) : null}
+										<div class="bdlp-calendar-event-actions">
+											<button type="button" class="bdlp-icon-button" data-calendar-open={item.id} data-tip="Open">E</button>
+											<button type="button" class="bdlp-icon-button bdlp-icon-button--approve" data-calendar-status={item.id} data-next-status={action.status} data-tip={action.label}>{action.label.slice(0, 3)}</button>
+											<button type="button" class="bdlp-icon-button bdlp-icon-button--danger" data-calendar-delete={item.id} data-tip="Delete">X</button>
+										</div>
+									</article>
+								);
+							})}
+						</div>
+					</div>
+				) : (
+					<div class="bdlp-calendar-day bdlp-calendar-day--empty" aria-hidden="true"></div>
+				),
+			)}
+		</div>
+
+		{calendar.month_items.length === 0 && (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">{emptyMessage()}</p>
+			</div>
+		)}
+	</section>
+
+	<section class="bdlp-workspace-panel">
+		<div class="bdlp-section-heading">
+			<h3>Unscheduled Content</h3>
+			<p>Items saved without a date stay here until they are scheduled.</p>
+		</div>
+		{calendar.unscheduled_items.length === 0 ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">No unscheduled content items.</p>
+			</div>
+		) : (
+			<div class="bdlp-lead-results-grid">
+				{calendar.unscheduled_items.map((item) => {
+					const itemSources = sourceReferencesForItem(item);
+					const itemSourceSummary = sourceSummary(itemSources);
+					const voiceScore = Number(item.human_voice_score || 0);
+					return (
+						<article class={`bdlp-lead-result-card bdlp-calendar-channel--${item.channel}`}>
+							<div class="bdlp-channel-card-top">
+								<h3>{item.title}</h3>
+								<span class="bdlp-chip">{item.status_label}</span>
+							</div>
+							<p class="bdlp-empty-copy">{item.preview_text}</p>
+							{itemSourceSummary || voiceScore ? (
+								<div class="bdlp-calendar-event-signals">
+									{itemSourceSummary && <span>{itemSourceSummary}</span>}
+									{voiceScore ? <span>Voice {voiceScore}/100</span> : null}
+								</div>
+							) : null}
+							<button type="button" class="button" data-calendar-open={item.id}>Schedule Draft</button>
+						</article>
+					);
+				})}
+			</div>
+		)}
+	</section>
+
+	<div class="bdlp-calendar-modal-layer" data-calendar-compose-layer hidden>
+		<div class="bdlp-calendar-modal-scrim" data-calendar-compose-close></div>
+		<section class="bdlp-calendar-modal bdlp-calendar-compose-modal" role="dialog" aria-modal="true" aria-labelledby="bdlp-compose-title">
+			<header class="bdlp-calendar-modal-head">
+				<div>
+					<span class="bdlp-chip">Quick Composer</span>
+					<h3 id="bdlp-compose-title">Create Single Post</h3>
+				</div>
+				<button type="button" class="bdlp-icon-button" data-calendar-compose-close data-tip="Close">X</button>
+			</header>
+			<form class="bdlp-quick-schedule-form bdlp-quick-schedule-form--modal" data-calendar-create-form>
+				<div class="bdlp-quick-schedule-grid">
+					<label class="bdlp-lead-console-field">
+						<span>Title</span>
+						<input type="text" name="title" value="Campaign content update" />
+					</label>
+					<label class="bdlp-lead-console-field">
+						<span>Channel</span>
+						<select name="channel" data-calendar-channel-select>
+							<option value="newsletter" selected>Newsletter</option>
+							<option value="blog">Blog</option>
+							<option value="linkedin">LinkedIn</option>
+							<option value="x">X</option>
+							<option value="threads">Threads</option>
+						</select>
+					</label>
+					<label class="bdlp-lead-console-field">
+						<span>Status</span>
+						<select name="status">
+							<option value="review" selected>Review</option>
+							<option value="draft">Draft</option>
+							<option value="approved">Approved</option>
+						</select>
+					</label>
+					<label class="bdlp-lead-console-field">
+						<span>Scheduled At</span>
+						<input type="datetime-local" name="scheduled_at" value={monthCreateValue} />
+					</label>
+				</div>
+				<label class="bdlp-lead-console-field">
+					<span>Content Body</span>
+					<textarea rows="8" name="body" data-calendar-body-field>{starterBody}</textarea>
+				</label>
+				<div class="bdlp-calendar-modal-actions">
+					<p class="bdlp-card-copy" data-calendar-message aria-live="polite"></p>
+					<button type="button" class="button" data-calendar-compose-close>Cancel</button>
+					<button type="submit" class="button button-primary">Save to Calendar</button>
+				</div>
+			</form>
+		</section>
+	</div>
+
+	<div class="bdlp-calendar-modal-layer" data-calendar-modal-layer hidden>
+		<div class="bdlp-calendar-modal-scrim" data-calendar-close></div>
+		{calendar.items.map((item) => {
+			const action = statusAction(item.status);
+			const formId = `calendar-form-${item.id}`;
+			const titleLocked = item.ai_model !== "astro:content-calendar";
+			const editorialSummary = item.editorial_package ? blogEditorialPackageSummary(item.editorial_package) : null;
+			const itemSources = sourceReferencesForItem(item);
+			const voiceWarnings = warningLines(item.human_voice_warnings);
+			const approvalWarnings = warningLines(item.approval_warnings);
+			const voiceScore = Number(item.human_voice_score || 0);
+			return (
+				<section class:list={["bdlp-calendar-modal", `bdlp-calendar-channel--${item.channel}`, `bdlp-calendar-status--${item.status}`]} data-calendar-modal={item.id} hidden aria-modal="true" role="dialog">
+					<header class="bdlp-calendar-modal-head">
+						<div>
+							<span class="bdlp-chip">{item.channel_label}</span>
+							<h3>{item.title}</h3>
+						</div>
+						<button type="button" class="bdlp-icon-button" data-calendar-close data-tip="Close">X</button>
+					</header>
+					<div class="bdlp-calendar-modal-body">
+						<div class="bdlp-calendar-modal-meta">
+							<span>{item.status_label}</span>
+							<span>{item.scheduled_at || "Not scheduled"}</span>
+							<span>Updated {item.updated_at}</span>
+						</div>
+						<form id={formId} class="bdlp-calendar-edit-form" data-calendar-edit-form={item.id}>
+							<label class="bdlp-lead-console-field">
+								<span>Title</span>
+								<input type="text" name="title" value={item.title} disabled={titleLocked} />
+								{titleLocked && <small>Generated batch titles are controlled by the content generator. Edit the article body or create a single post for a custom title.</small>}
+							</label>
+							<div class="bdlp-form-grid">
+								<label class="bdlp-lead-console-field">
+									<span>Status</span>
+									<select name="status">
+										{statusOptions.map((status) => (
+											<option value={status} selected={status === item.status}>{contentStatusLabels[status]}</option>
+										))}
+									</select>
+								</label>
+								<label class="bdlp-lead-console-field">
+									<span>Scheduled At</span>
+									<input type="datetime-local" name="scheduled_at" value={inputDateTime(item.scheduled_at)} />
+								</label>
+							</div>
+							<label class="bdlp-lead-console-field">
+								<span>{item.channel === "newsletter" ? "Newsletter HTML" : item.channel === "blog" ? "Blog HTML" : "Post Text"}</span>
+								<textarea rows="10" name="body">{item.body}</textarea>
+							</label>
+						</form>
+						{item.channel === "newsletter" || item.channel === "blog" ? (
+							<iframe class="bdlp-newsletter-mini-frame" title={`${item.title} preview`} srcdoc={item.body} sandbox></iframe>
+						) : (
+							<div class="bdlp-calendar-modal-copy" aria-label={`${item.title} preview`}>{item.body}</div>
+						)}
+						{item.image_prompt || item.image_generation_status !== "none" ? (
+							<div class="bdlp-calendar-image-panel">
+								{item.image_url ? (
+									<img src={item.image_url} alt={item.title} loading="lazy" data-calendar-image-preview={item.image_url} data-calendar-image-title={item.title} />
+								) : (
+									<div class="bdlp-calendar-image-placeholder">
+										<span>{item.image_generation_status === "none" ? "No image yet" : item.image_generation_status}</span>
+									</div>
+								)}
+								<div>
+									<strong>Image prompt</strong>
+									<p>{item.image_prompt || "No image prompt saved yet."}</p>
+									{item.image_generation_error && <em>{item.image_generation_error}</em>}
+								</div>
+							</div>
+						) : null}
+						{item.channel === "blog" && item.published_url ? (
+							<div class="bdlp-calendar-publish-panel">
+								<strong>WordPress published</strong>
+								<a href={item.published_url} target="_blank" rel="noreferrer">{item.published_url}</a>
+								{item.published_at && <span>{item.published_at}</span>}
+							</div>
+						) : null}
+						{itemSources.length > 0 ? (
+							<div class="bdlp-calendar-source-panel">
+								<strong>Sources</strong>
+								{itemSources.map((source) => (
+									<div class="bdlp-calendar-source-row">
+										<p><b>{source.title}</b></p>
+										<span>{source.type} from {source.origin_label || sourceReferenceOriginLabel(source.origin)}</span>
+										{source.source_date && <span>Date: {source.source_date}</span>}
+										{source.used_for && <span>Used for: {source.used_for}</span>}
+										<a href={source.url} target="_blank" rel="noreferrer">{source.url}</a>
+									</div>
+								))}
+							</div>
+						) : null}
+						{voiceScore || voiceWarnings.length > 0 || approvalWarnings.length > 0 || item.publish_readiness_score ? (
+							<div class="bdlp-calendar-voice-panel">
+								<strong>Human Voice Check</strong>
+								{voiceScore ? <p><b>Score:</b> {voiceScore}/100</p> : null}
+								{item.publish_readiness_score ? <p><b>Readiness:</b> {item.publish_readiness_score}/100</p> : null}
+								{voiceWarnings.map((warning) => <em>{warning}</em>)}
+								{approvalWarnings.filter((warning) => !voiceWarnings.includes(warning)).map((warning) => <em>{warning}</em>)}
+							</div>
+						) : null}
+						{item.channel === "blog" && (item.seo_title || item.meta_description || item.slug || item.publish_readiness_score) ? (
+							<div class="bdlp-calendar-seo-panel">
+								<strong>Blog SEO Package</strong>
+								{item.seo_title && <p><b>SEO title:</b> {item.seo_title}</p>}
+								{item.meta_description && <p><b>Meta:</b> {item.meta_description}</p>}
+								{item.slug && <p><b>Slug:</b> {item.slug}</p>}
+								{item.natural_keywords && <p><b>Keywords:</b> {item.natural_keywords}</p>}
+								{item.publish_readiness_score ? <p><b>Readiness:</b> {item.publish_readiness_score}/100</p> : null}
+							</div>
+						) : null}
+						{item.channel === "blog" && editorialSummary ? (
+							<div class="bdlp-calendar-seo-panel">
+								<strong>Editorial Quality Gate</strong>
+								<p><b>Status:</b> {editorialSummary.status || item.status}</p>
+								<p><b>Score:</b> {editorialSummary.score}/100</p>
+								<p><b>Depth:</b> {editorialSummary.word_count} words from {editorialSummary.source_count} source reference{editorialSummary.source_count === 1 ? "" : "s"}</p>
+								<p><b>Claim ledger:</b> {editorialSummary.claim_count} claim check{editorialSummary.claim_count === 1 ? "" : "s"}</p>
+								{editorialSummary.blockers.length > 0 && <em>{editorialSummary.blockers.join(" ")}</em>}
+							</div>
+						) : null}
+					</div>
+					<div class="bdlp-calendar-modal-actions">
+						<button type="button" class="button" data-calendar-close>Close</button>
+						<button type="button" class="button" data-calendar-generate-image={item.id}>{item.image_url ? "Regenerate Image" : "Generate Image"}</button>
+						<button type="button" class="button" data-calendar-status={item.id} data-next-status={action.status}>{action.label}</button>
+						<button type="button" class="button-link-delete" data-calendar-delete={item.id}>Delete</button>
+						<button type="submit" class="button button-primary" form={formId}>Save Changes</button>
+					</div>
+				</section>
+			);
+		})}
+	</div>
+
+	<script>
+		const root = document.querySelector("[data-calendar-root]");
+		const modalLayer = document.querySelector("[data-calendar-modal-layer]");
+		const composeLayer = document.querySelector("[data-calendar-compose-layer]");
+		const runtimeStatus = document.querySelector("[data-calendar-runtime-status]");
+		const busyLayer = document.querySelector("[data-calendar-busy-layer]");
+		const busyTitle = document.querySelector("[data-calendar-busy-title]");
+		const busyCopy = document.querySelector("[data-calendar-busy-copy]");
+		const busyElapsed = document.querySelector("[data-calendar-busy-elapsed]");
+		const alertLayer = document.querySelector("[data-calendar-alert-layer]");
+		const alertTitle = document.querySelector("[data-calendar-alert-title]");
+		const alertCopy = document.querySelector("[data-calendar-alert-copy]");
+		const imageReadinessPanel = document.querySelector("[data-calendar-image-readiness]");
+		const imageReadinessTitle = document.querySelector("[data-calendar-image-readiness-title]");
+		const imageReadinessCopy = document.querySelector("[data-calendar-image-readiness-copy]");
+		const imageReadinessWarnings = document.querySelector("[data-calendar-image-readiness-warnings]");
+		const imageViewer = document.querySelector("[data-calendar-image-viewer]");
+		const imageViewerImg = document.querySelector("[data-calendar-image-viewer-img]");
+		const imageViewerTitle = document.querySelector("[data-calendar-image-viewer-title]");
+		const messageTargets = document.querySelectorAll("[data-calendar-message]");
+		const currentMonth = root?.getAttribute("data-calendar-month") || "";
+		const channelSelect = document.querySelector("[data-calendar-channel-select]");
+		const bodyField = document.querySelector("[data-calendar-body-field]");
+		let busyStartedAt = 0;
+		let busyTimer = 0;
+		const starterBodies = {
+			newsletter: `<section><h1>Newsletter update</h1><p>Draft the approved newsletter copy here.</p></section>`,
+			blog: `<article><h1>Blog draft title</h1><p>Draft the approved blog copy here.</p></article>`,
+			linkedin: "Draft the LinkedIn post here. Keep it useful, specific, and ready for human approval.",
+			x: "Draft the X post here. Keep it concise, specific, and proof-aware.",
+			threads: "Draft the Threads post here. Keep it conversational, useful, and ready for approval.",
+		};
+
+		function setMessage(text) {
+			messageTargets.forEach((message) => {
+				message.textContent = text;
+			});
+			if (runtimeStatus) {
+				if (text) runtimeStatus.removeAttribute("hidden");
+				else runtimeStatus.setAttribute("hidden", "");
+			}
+		}
+
+		function showBusy(title, copy) {
+			busyStartedAt = Date.now();
+			if (busyTitle) busyTitle.textContent = title;
+			if (busyCopy) busyCopy.textContent = copy;
+			if (busyElapsed) busyElapsed.textContent = "Starting render...";
+			busyLayer?.removeAttribute("hidden");
+			window.clearInterval(busyTimer);
+			busyTimer = window.setInterval(() => {
+				if (!busyElapsed || !busyStartedAt) return;
+				const seconds = Math.max(0, Math.round((Date.now() - busyStartedAt) / 1000));
+				const minutes = Math.floor(seconds / 60);
+				const remainder = String(seconds % 60).padStart(2, "0");
+				busyElapsed.textContent = `Still working: ${minutes}:${remainder}. Please leave this tab open.`;
+			}, 1000);
+		}
+
+		function hideBusy() {
+			window.clearInterval(busyTimer);
+			busyTimer = 0;
+			busyStartedAt = 0;
+			busyLayer?.setAttribute("hidden", "");
+		}
+
+		function showAlert(title, copy) {
+			hideBusy();
+			if (alertTitle) alertTitle.textContent = title;
+			if (alertCopy) alertCopy.textContent = copy;
+			alertLayer?.removeAttribute("hidden");
+		}
+
+		function closeAlert() {
+			alertLayer?.setAttribute("hidden", "");
+		}
+
+		function renderImageReadiness(readiness) {
+			if (!imageReadinessPanel || !readiness) return;
+			const machine = readiness.machine || {};
+			const mode = machine.mode ? String(machine.mode).replace(/-/g, " ") : "auto";
+			const ram = machine.total_ram_gb ? `${machine.total_ram_gb}GB RAM` : "RAM auto-detect";
+			const providers = Array.isArray(readiness.available_providers) && readiness.available_providers.length
+				? readiness.available_providers.join(", ")
+				: "none";
+			imageReadinessPanel.classList.toggle("is-ready", Boolean(readiness.ready));
+			imageReadinessPanel.classList.toggle("is-blocked", !readiness.ready);
+			if (imageReadinessTitle) {
+				imageReadinessTitle.textContent = readiness.ready ? "Image system ready" : "Image system needs attention";
+			}
+			if (imageReadinessCopy) {
+				imageReadinessCopy.textContent = `${readiness.message || "Image readiness checked."} Mode: ${mode}. Detected: ${ram}. Active provider${providers.includes(",") ? "s" : ""}: ${providers}.`;
+			}
+			if (imageReadinessWarnings) {
+				imageReadinessWarnings.innerHTML = "";
+				const warnings = Array.isArray(readiness.warnings) ? readiness.warnings : [];
+				warnings.forEach((warning) => {
+					const item = document.createElement("li");
+					item.textContent = warning;
+					imageReadinessWarnings.appendChild(item);
+				});
+				imageReadinessWarnings.toggleAttribute("hidden", warnings.length === 0);
+			}
+			imageReadinessPanel.removeAttribute("hidden");
+		}
+
+		async function loadImageReadiness() {
+			try {
+				const response = await fetch("/api/social-images/readiness");
+				const payload = await response.json();
+				if (payload.readiness) renderImageReadiness(payload.readiness);
+			} catch {
+				if (!imageReadinessPanel) return;
+				imageReadinessPanel.classList.add("is-blocked");
+				if (imageReadinessTitle) imageReadinessTitle.textContent = "Image system status unavailable";
+				if (imageReadinessCopy) imageReadinessCopy.textContent = "The app could not check image generation readiness. The Astro server may still be starting.";
+				imageReadinessPanel.removeAttribute("hidden");
+			}
+		}
+
+		function openImageViewer(src, title) {
+			if (!(imageViewerImg instanceof HTMLImageElement)) return;
+			imageViewerImg.src = src;
+			imageViewerImg.alt = title || "Generated image preview";
+			if (imageViewerTitle) imageViewerTitle.textContent = title || "";
+			imageViewer?.removeAttribute("hidden");
+			document.body.classList.add("bdlp-calendar-image-viewer-open");
+		}
+
+		function closeImageViewer() {
+			imageViewer?.setAttribute("hidden", "");
+			if (imageViewerImg instanceof HTMLImageElement) {
+				imageViewerImg.removeAttribute("src");
+				imageViewerImg.alt = "";
+			}
+			if (imageViewerTitle) imageViewerTitle.textContent = "";
+			document.body.classList.remove("bdlp-calendar-image-viewer-open");
+		}
+
+		function redirect(flag) {
+			const url = new URL("/content-calendar/", window.location.origin);
+			if (currentMonth) url.searchParams.set("content_month", currentMonth);
+			url.searchParams.set(flag, "1");
+			window.bdlpNavigateStable(url.toString());
+		}
+
+		function payloadFromForm(form) {
+			return Object.fromEntries(new FormData(form).entries());
+		}
+
+		function updateStarterBodyForChannel() {
+			if (!(channelSelect instanceof HTMLSelectElement) || !(bodyField instanceof HTMLTextAreaElement)) return;
+			const previousDefaults = Object.values(starterBodies);
+			if (!previousDefaults.includes(bodyField.value.trim())) return;
+			bodyField.value = starterBodies[channelSelect.value] || starterBodies.newsletter;
+		}
+
+		channelSelect?.addEventListener("change", updateStarterBodyForChannel);
+		loadImageReadiness();
+
+		function closeComposeModal() {
+			composeLayer?.setAttribute("hidden", "");
+		}
+
+		function openComposeModal() {
+			composeLayer?.removeAttribute("hidden");
+			const title = composeLayer?.querySelector("[name='title']");
+			if (title instanceof HTMLInputElement) title.focus();
+		}
+
+		document.querySelector("[data-calendar-compose-open]")?.addEventListener("click", openComposeModal);
+		document.querySelector("[data-calendar-process-images]")?.addEventListener("click", async (event) => {
+			const button = event.currentTarget;
+			const originalText = button instanceof HTMLButtonElement ? button.textContent || "Generate Queued Images" : "";
+			if (button instanceof HTMLButtonElement) {
+				button.disabled = true;
+				button.textContent = "Generating images...";
+			}
+			showBusy("Generating queued images", "Queued calendar images are being processed one at a time.");
+			setMessage("Generating queued calendar images.");
+			try {
+				const response = await fetch("/api/social-images/process-queue", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ limit: 3, includeFailed: true }),
+				});
+				const payload = await response.json();
+				if (!response.ok || !payload.result) throw new Error(payload.message || payload.result?.message || "Could not process image queue.");
+				if (!payload.result.ok) throw new Error(payload.result.message || "Queued image generation needs attention.");
+				setMessage(payload.result.message || "Image queue processed.");
+				redirect("calendar_saved");
+			} catch (error) {
+				hideBusy();
+				const message = error instanceof Error ? error.message : "Could not process image queue.";
+				setMessage(message);
+				showAlert("Image generation could not continue", message);
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = false;
+					button.textContent = originalText;
+				}
+			}
+		});
+		document.querySelectorAll("[data-calendar-compose-close]").forEach((button) => {
+			button.addEventListener("click", closeComposeModal);
+		});
+
+		function closeCalendarModal() {
+			document.querySelectorAll("[data-calendar-modal]").forEach((modal) => {
+				modal.setAttribute("hidden", "");
+			});
+			modalLayer?.setAttribute("hidden", "");
+		}
+
+		function openCalendarModal(id) {
+			const modal = id ? document.querySelector(`[data-calendar-modal="${CSS.escape(id)}"]`) : null;
+			if (!modal) return;
+			closeCalendarModal();
+			modalLayer?.removeAttribute("hidden");
+			modal.removeAttribute("hidden");
+		}
+
+		document.querySelectorAll("[data-calendar-card]").forEach((card) => {
+			card.addEventListener("click", (event) => {
+				if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, label, [data-calendar-image-preview]")) return;
+				openCalendarModal(card.getAttribute("data-calendar-card"));
+			});
+		});
+
+		document.querySelectorAll("[data-calendar-image-preview]").forEach((image) => {
+			image.addEventListener("click", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				const target = image instanceof HTMLElement ? image : null;
+				const src = target?.getAttribute("data-calendar-image-preview") || "";
+				const title = target?.getAttribute("data-calendar-image-title") || "";
+				if (src) openImageViewer(src, title);
+			});
+		});
+
+		document.querySelectorAll("[data-calendar-image-viewer-close]").forEach((button) => {
+			button.addEventListener("click", closeImageViewer);
+		});
+
+		document.querySelectorAll("[data-calendar-alert-close]").forEach((button) => {
+			button.addEventListener("click", closeAlert);
+		});
+
+		document.querySelectorAll("[data-calendar-open]").forEach((button) => {
+			button.addEventListener("click", (event) => {
+				event.stopPropagation();
+				openCalendarModal(button.getAttribute("data-calendar-open"));
+			});
+		});
+
+		document.querySelectorAll("[data-calendar-close]").forEach((button) => {
+			button.addEventListener("click", () => closeCalendarModal());
+		});
+
+		document.addEventListener("keydown", (event) => {
+			if (event.key === "Escape") {
+				closeAlert();
+				closeImageViewer();
+				closeCalendarModal();
+				closeComposeModal();
+			}
+		});
+
+		document.querySelector("[data-calendar-create-form]")?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			const form = event.currentTarget;
+			if (!(form instanceof HTMLFormElement)) return;
+			setMessage("Saving calendar item...");
+			try {
+				const response = await fetch("/api/content-calendar/items", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(payloadFromForm(form)),
+				});
+				const payload = await response.json();
+				if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not save calendar item.");
+				redirect("calendar_saved");
+			} catch (error) {
+				setMessage(error instanceof Error ? error.message : "Could not save calendar item.");
+			}
+		});
+
+		document.querySelectorAll("[data-calendar-edit-form]").forEach((form) => {
+			form.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(form instanceof HTMLFormElement)) return;
+				const id = form.getAttribute("data-calendar-edit-form");
+				if (!id) return;
+				setMessage("Saving calendar item...");
+				try {
+					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(payloadFromForm(form)),
+					});
+					const payload = await response.json();
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not save calendar item.");
+					redirect("calendar_saved");
+				} catch (error) {
+					setMessage(error instanceof Error ? error.message : "Could not save calendar item.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-calendar-status]").forEach((button) => {
+			button.addEventListener("click", async (event) => {
+				event.stopPropagation();
+				const id = button.getAttribute("data-calendar-status");
+				const status = button.getAttribute("data-next-status");
+				if (!id || !status) return;
+				try {
+					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ status }),
+					});
+					const payload = await response.json();
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not update status.");
+					redirect("calendar_saved");
+				} catch (error) {
+					setMessage(error instanceof Error ? error.message : "Could not update status.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-calendar-generate-image]").forEach((button) => {
+			button.addEventListener("click", async (event) => {
+				event.stopPropagation();
+				const id = button.getAttribute("data-calendar-generate-image");
+				if (!id) return;
+				const originalText = button.textContent || "Generate Image";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Generating...";
+				}
+				showBusy("Generating image", "Creating and attaching this image.");
+				setMessage("Generating image. Please leave this tab open.");
+				try {
+					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}/generate-image`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ force: true }),
+					});
+					const payload = await response.json();
+					if (payload.in_progress || payload.result?.status === "running" || payload.result?.status === "queued") {
+						throw new Error(payload.result?.message || "Image generation is already running for this item.");
+					}
+					if (!response.ok || !payload.ok) throw new Error(payload.result?.message || payload.message || "Could not generate image.");
+					redirect("calendar_saved");
+				} catch (error) {
+					hideBusy();
+					const message = error instanceof Error ? error.message : "Could not generate image.";
+					setMessage(message);
+					showAlert("Image generation could not continue", message);
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-calendar-publish-wordpress]").forEach((button) => {
+			button.addEventListener("click", async (event) => {
+				event.stopPropagation();
+				const id = button.getAttribute("data-calendar-publish-wordpress");
+				if (!id) return;
+				const isRepublish = (button.textContent || "").toLowerCase().includes("republish");
+				if (isRepublish && !window.confirm("Republish this blog to WordPress as a new post?")) return;
+				const originalText = button.textContent || "Publish WordPress";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Publishing...";
+				}
+				showBusy("Publishing to WordPress", "Uploading the cover image, creating the WordPress post, and saving the live URL back to Astro.");
+				setMessage("Publishing blog to WordPress...");
+				try {
+					const response = await fetch(`/api/wordpress/blogs/${encodeURIComponent(id)}/publish`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ status: "publish", force: isRepublish }),
+					});
+					const payload = await response.json();
+					if (!response.ok || !payload.ok) throw new Error(payload.message || payload.result?.message || "Could not publish blog to WordPress.");
+					setMessage(payload.result?.message || "Blog published to WordPress.");
+					redirect("calendar_saved");
+				} catch (error) {
+					hideBusy();
+					setMessage(error instanceof Error ? error.message : "Could not publish blog to WordPress.");
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-calendar-delete]").forEach((button) => {
+			button.addEventListener("click", async (event) => {
+				event.stopPropagation();
+				const id = button.getAttribute("data-calendar-delete");
+				if (!id || !window.confirm("Delete this calendar item?")) return;
+				try {
+					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}`, {
+						method: "DELETE",
+						headers: { "Content-Type": "application/json" },
+						body: "{}",
+					});
+					const payload = await response.json();
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not delete calendar item.");
+					redirect("calendar_deleted");
+				} catch (error) {
+					setMessage(error instanceof Error ? error.message : "Could not delete calendar item.");
+				}
+			});
+		});
+	</script>
+</AppShell>

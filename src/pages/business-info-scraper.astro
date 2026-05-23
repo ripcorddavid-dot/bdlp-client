@@ -1,0 +1,420 @@
+---
+import FormField from "../components/FormField.astro";
+import ResearchReport from "../components/ResearchReport.astro";
+import SupportCard from "../components/SupportCard.astro";
+import TabButton from "../components/TabButton.astro";
+import {
+	contextQualityReport,
+	profileCompletion,
+	textToPoints,
+} from "../data/bdlp";
+import AppShell from "../layouts/AppShell.astro";
+import { getBusinessProfile } from "../server/business-profile-db";
+import {
+	getLatestResearchJob,
+	getResearchWorkerUrl,
+	researchStages,
+} from "../server/research-db";
+
+type SnapshotCard = {
+	label: string;
+	value?: string;
+	points?: string[];
+};
+
+function shortText(value: string, maxWords = 22): string {
+	const words = value.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
+	if (words.length <= maxWords) return words.join(" ");
+	return `${words.slice(0, maxWords).join(" ")}...`;
+}
+
+const profile = getBusinessProfile();
+const latestJob = getLatestResearchJob();
+const latestBrief = latestJob?.brief ?? null;
+const latestSections = latestBrief?.sections ? Object.keys(latestBrief.sections).length : 0;
+const latestProgress = latestJob?.progress ?? 0;
+const latestStage = latestJob?.stage || "Waiting to start";
+const quality = contextQualityReport(profile);
+const workerUrl = getResearchWorkerUrl();
+const competitorCount = textToPoints(profile.known_competitors).length;
+const sourceCount = competitorCount + profile.research_attachment_ids.length;
+
+const snapshotCards: SnapshotCard[] = [
+	{ label: "Business", value: profile.business_name },
+	{ label: "Industry", value: profile.industry },
+	{ label: "Region", value: profile.target_region },
+	{ label: "Offer", value: profile.offer_summary },
+	{ label: "Market Position", value: profile.market_position },
+	{ label: "Positioning Canvas", points: textToPoints(profile.positioning_canvas) },
+	{ label: "Ideal Customer", points: textToPoints(profile.ideal_customer_profile) },
+	{ label: "Target Segments", points: textToPoints(profile.target_segments) },
+	{ label: "Market Areas", points: textToPoints(profile.lead_search_territories) },
+	{ label: "Goals", points: textToPoints(profile.business_goals) },
+	{
+		label: "ICP Matrix",
+		points: [...textToPoints(profile.best_fit_customers), ...textToPoints(profile.bad_fit_customers)].slice(0, 6),
+	},
+	{ label: "Market Signals", points: textToPoints(profile.lead_signal_taxonomy) },
+];
+---
+
+<AppShell
+	active="business-info-scraper"
+	eyebrow="Market Research"
+	title="Business Info Scraper"
+	intro="Use the saved business context, competitor URLs, notes, and source files to find market strengths, weak points, content angles, and persona inputs."
+>
+	<form method="post" class="bdlp-business-form" data-research-form>
+		<div class="bdlp-tab-shell" data-tab-group data-tab-default="sources">
+			<div class="bdlp-tab-shell-header">
+				<div>
+					<h2>Business Info Scraper Workspace</h2>
+					<p class="bdlp-card-copy">
+						This page is split into context, source collection, and saved output so competitor and market research stays easy to review.
+					</p>
+				</div>
+				<div class="bdlp-tab-list" role="tablist" aria-label="Business info scraper sections">
+					<TabButton tab="context" label="Business Context" description="Read-only snapshot from Business Context." />
+					<TabButton tab="sources" label="Scrape Sources" description="Files, competitors, job progress, and run button." active />
+					<TabButton tab="brief" label="Saved Research" description="Compiled market research saved to SQLite." />
+				</div>
+			</div>
+
+			<section class="bdlp-tab-panel" data-tab-panel="context" hidden>
+				<section class="bdlp-agent-hero">
+					<div>
+						<p class="bdlp-agent-eyebrow">How This Page Is Different</p>
+						<h2>This page interprets the business context.</h2>
+						<p class="bdlp-agent-intro">
+							Business Context stores what the business says about itself. Business Info Scraper studies that context against competitors, customer expectations, weak points, strong points, and source files.
+						</p>
+					</div>
+					<div class="bdlp-stat-grid">
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{profileCompletion(profile)}%</span>
+							<span class="bdlp-stat-label">Business Context Ready</span>
+						</div>
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{quality.score}%</span>
+							<span class="bdlp-stat-label">Context Quality</span>
+						</div>
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{sourceCount}</span>
+							<span class="bdlp-stat-label">Research Sources</span>
+						</div>
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{textToPoints(profile.buying_triggers).length}</span>
+							<span class="bdlp-stat-label">Buying Triggers</span>
+						</div>
+						<div class="bdlp-stat-card">
+							<span class="bdlp-stat-number">{latestSections}</span>
+							<span class="bdlp-stat-label">Brief Sections</span>
+						</div>
+					</div>
+				</section>
+
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-workspace-panel">
+						<div class="bdlp-section-heading">
+							<h3>Business Context Snapshot</h3>
+							<p>
+								Read-only context. Edit these facts on Business Context so content generation and persona building receive the same source of truth.
+							</p>
+						</div>
+						<div class="bdlp-research-snapshot-grid">
+							{snapshotCards.map((card) => (
+								<div class="bdlp-signal-card">
+									<span class="bdlp-chip">{card.label}</span>
+									{card.points ? (
+										card.points.length > 0 ? (
+											<ul class="bdlp-detail-list">
+												{card.points.map((point) => <li>{point}</li>)}
+											</ul>
+										) : (
+											<p class="bdlp-panel-copy">Not set yet</p>
+										)
+									) : (
+										<p class="bdlp-panel-copy">{card.value || "Not set yet"}</p>
+									)}
+								</div>
+							))}
+						</div>
+					</section>
+
+					<aside class="bdlp-glass-card bdlp-glass-card--support">
+						<h3>Clean Handoff</h3>
+						<p class="bdlp-card-copy">
+							If this snapshot looks wrong, update Business Context first. This page should collect evidence and interpretation, not duplicate the company intake.
+						</p>
+						<p><a class="bdlp-link-button" href="/business-overview/">Edit Business Context</a></p>
+					</aside>
+				</div>
+			</section>
+
+			<section class="bdlp-tab-panel is-active" data-tab-panel="sources">
+				<section class="bdlp-workspace-panel bdlp-insight-banner">
+					<div class="bdlp-section-heading">
+						<h3>Research Readiness</h3>
+						<p>
+							This score shows whether the context is strong enough to produce useful competitor research, persona inputs, and marketing content angles.
+						</p>
+					</div>
+					<div class="bdlp-inline-stat-row">
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Quality</span>
+							<strong>{quality.score}%</strong>
+							<p>{quality.level}</p>
+						</div>
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Research Mode</span>
+							<strong>Worker + fallback</strong>
+							<p>{workerUrl}</p>
+						</div>
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Research Questions</span>
+							<strong>{textToPoints(profile.research_questions).length}</strong>
+							<p>{profile.research_questions ? shortText(profile.research_questions, 20) : "Add questions on Business Context."}</p>
+						</div>
+					</div>
+					{quality.gaps.length > 0 && (
+						<div class="bdlp-tag-row">
+							{quality.gaps.map((gap) => <span class="bdlp-tag">{gap}</span>)}
+						</div>
+					)}
+				</section>
+
+				<div class="bdlp-panel-layout">
+					<section class="bdlp-form-card">
+						<div class="bdlp-section-heading">
+							<h3>Research Sources</h3>
+							<p>
+								Add source material that helps the scraper compare competitors, market positioning, content gaps, and persona opportunities.
+							</p>
+						</div>
+						<FormField
+							name="known_competitors"
+							label="Competitors, Source URLs, Directories, Or Market Notes"
+							value={profile.known_competitors}
+							description="Add competitor URLs, directories, articles, or market notes. One per line. This slice stores them on the research job snapshot; Business Context remains the source of truth."
+							type="textarea"
+							rows={8}
+						/>
+						<div class="bdlp-stack">
+							<div class="bdlp-section-heading">
+								<h3>Uploaded Research Files</h3>
+								<p>
+									New uploads now live in the Astro Media Library. Worker-side file parsing can consume those SQLite media records next.
+								</p>
+							</div>
+							<div class="bdlp-upload-preview">
+								<div class="bdlp-upload-thumb is-empty">
+									<span class="bdlp-upload-placeholder">{profile.research_attachment_ids.length} saved file reference{profile.research_attachment_ids.length === 1 ? "" : "s"}</span>
+								</div>
+								<div class="bdlp-upload-actions">
+									<a class="button" href="/settings/?bdlp_tab=media">Open Media Library</a>
+								</div>
+							</div>
+						</div>
+					</section>
+
+					<SupportCard
+						title="What The Researcher Produces"
+						copy="The output is not another intake form. It is a compiled research document for content strategy and persona building."
+						items={[
+							"Industry and customer expectation summary.",
+							"Market position, competitor strengths, weaknesses, and gaps.",
+							"Content angles, weak points, strong points, and persona cues.",
+							"UX expectations, messaging angles, risks, and sources.",
+							"Optional local Node worker: tools/research-worker/server.js.",
+						]}
+					/>
+				</div>
+
+				<section class="bdlp-workspace-panel bdlp-insight-banner">
+					<div class="bdlp-section-heading">
+						<h3>Marketing Intelligence</h3>
+						<p>
+							These signals come from Business Context and shape what research will hand to persona and content generation.
+						</p>
+					</div>
+					<div class="bdlp-inline-stat-row">
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Source Channels</span>
+							<strong>{textToPoints(profile.lead_source_channels).length}</strong>
+							<p>{profile.lead_source_channels ? shortText(profile.lead_source_channels) : "Add channels on Business Context to guide research."}</p>
+						</div>
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Visible Triggers</span>
+							<strong>{textToPoints(profile.buying_triggers).length}</strong>
+							<p>{profile.buying_triggers ? shortText(profile.buying_triggers) : "Add observable buying signals to avoid shallow content strategy."}</p>
+						</div>
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Signal Types</span>
+							<strong>{textToPoints(profile.lead_signal_taxonomy).length}</strong>
+							<p>{profile.lead_signal_taxonomy ? shortText(profile.lead_signal_taxonomy) : "Add signal taxonomy so findings can be tagged by evidence type."}</p>
+						</div>
+						<div class="bdlp-inline-stat">
+							<span class="bdlp-inline-stat-label">Ignore Rules</span>
+							<strong>{textToPoints(profile.disqualification_rules).length}</strong>
+							<p>{profile.disqualification_rules ? shortText(profile.disqualification_rules) : "Add ignore rules so weak-fit patterns are filtered early."}</p>
+						</div>
+					</div>
+				</section>
+
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-section-heading">
+						<h3>Research Job Progress</h3>
+						<p>
+							The waiting state is based on fixed research stages, so you can see what the scraper is working through.
+						</p>
+					</div>
+					<div class="bdlp-research-progress">
+						<div class="bdlp-research-progress-top">
+							<strong data-research-stage>{latestStage}</strong>
+							<span data-research-progress-value>{latestProgress}%</span>
+						</div>
+						<div class="bdlp-research-progress-track" aria-hidden="true">
+							<div class="bdlp-research-progress-fill" style={`width: ${latestProgress}%;`} data-research-progress-fill></div>
+						</div>
+						<p class="bdlp-panel-copy" data-research-job>
+							{latestJob ? `Latest job ${latestJob.id}` : "No research job has been started yet."}
+						</p>
+					</div>
+
+					<div class="bdlp-stage-timeline">
+						{researchStages.map((stage) => (
+							<div class="bdlp-stage-timeline-item">
+								<span>{stage.progress}%</span>
+								<strong>{stage.label}</strong>
+							</div>
+						))}
+					</div>
+				</section>
+
+				<div class="bdlp-form-actions">
+					<button type="submit" class="button button-primary" data-research-start>Start Business Info Scrape</button>
+					<p class="bdlp-card-copy" data-research-status aria-live="polite"></p>
+				</div>
+			</section>
+
+			<section class="bdlp-tab-panel" data-tab-panel="brief" hidden>
+				<section class="bdlp-workspace-panel">
+					<div class="bdlp-research-actions">
+						<div>
+							<h3>Saved Research Brief</h3>
+							<p class="bdlp-card-copy">
+								Completed jobs are saved to SQLite and reload with this page. The latest brief becomes the handoff object for Persona Builder next.
+							</p>
+						</div>
+					</div>
+					<div data-research-report-target>
+						{latestBrief ? (
+							<ResearchReport brief={latestBrief} />
+						) : (
+							<div class="bdlp-empty-state">
+								<p class="bdlp-panel-copy">No completed brief yet. Start the Business Info Scraper to generate and save the first report.</p>
+							</div>
+						)}
+					</div>
+				</section>
+			</section>
+		</div>
+	</form>
+
+	<div class="bdlp-website-scan-modal" data-research-thinking-modal hidden>
+		<div class="bdlp-website-scan-modal-card" role="dialog" aria-modal="true" aria-live="polite">
+			<div class="bdlp-website-scan-spinner" aria-hidden="true"></div>
+			<div>
+				<p class="bdlp-agent-eyebrow">Business Info Scraper</p>
+				<h3>Research is being compiled, please wait.</h3>
+				<p>The scraper is reading the saved business context, source notes, and research flow before saving a brief to SQLite. Please do not click away while this is running.</p>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		const form = document.querySelector("[data-research-form]");
+		const startButton = document.querySelector("[data-research-start]");
+		const status = document.querySelector("[data-research-status]");
+		const stageLabel = document.querySelector("[data-research-stage]");
+		const progressValue = document.querySelector("[data-research-progress-value]");
+		const progressFill = document.querySelector("[data-research-progress-fill]");
+		const jobLabel = document.querySelector("[data-research-job]");
+		const researchModal = document.querySelector("[data-research-thinking-modal]");
+
+		function setStatus(message) {
+			if (status) status.textContent = message;
+		}
+
+		function showResearchModal() {
+			researchModal?.removeAttribute("hidden");
+		}
+
+		function hideResearchModal() {
+			researchModal?.setAttribute("hidden", "");
+		}
+
+		function setProgress(job) {
+			if (!job) return;
+			if (stageLabel) stageLabel.textContent = job.stage || "Research job updated";
+			if (progressValue) progressValue.textContent = `${job.progress || 0}%`;
+			if (progressFill instanceof HTMLElement) progressFill.style.width = `${job.progress || 0}%`;
+			if (jobLabel) jobLabel.textContent = job.id ? `Latest job ${job.id}` : "Research job created.";
+		}
+
+		form?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			if (!(form instanceof HTMLFormElement)) return;
+
+			const competitorField = form.querySelector('[name="known_competitors"]');
+			const knownCompetitors = competitorField instanceof HTMLTextAreaElement ? competitorField.value : "";
+
+			if (startButton instanceof HTMLButtonElement) {
+				startButton.disabled = true;
+				startButton.textContent = "Running scrape...";
+			}
+			setStatus("Research is being compiled. Please do not click away while this is running.");
+			showResearchModal();
+
+			try {
+				const createResponse = await fetch("/api/research-jobs", {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify({ known_competitors: knownCompetitors }),
+				});
+				const created = await createResponse.json();
+				if (!createResponse.ok || !created.ok) {
+					throw new Error(created.message || "Could not create research job.");
+				}
+
+				setProgress(created.job);
+				setStatus("Running research flow. Worker will be used if it is online; otherwise the local fallback brief is saved.");
+
+				const runResponse = await fetch(`/api/research-jobs/${encodeURIComponent(created.job.id)}/run`, {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+					},
+					body: "{}",
+				});
+				const ran = await runResponse.json();
+				if (!runResponse.ok || !ran.ok) {
+					throw new Error(ran.message || "Could not run research job.");
+				}
+
+				setProgress(ran.job);
+				setStatus("Research brief saved. Reloading the saved brief from SQLite...");
+				window.bdlpNavigateStable(`/business-info-scraper/?bdlp_tab=brief&job=${encodeURIComponent(ran.job.id)}`);
+			} catch (error) {
+				hideResearchModal();
+				setStatus(error instanceof Error ? error.message : "Research job failed.");
+				if (startButton instanceof HTMLButtonElement) {
+					startButton.disabled = false;
+					startButton.textContent = "Start Business Info Scrape";
+				}
+			}
+		});
+	</script>
+</AppShell>

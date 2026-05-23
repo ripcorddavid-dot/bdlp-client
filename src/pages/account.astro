@@ -1,0 +1,101 @@
+---
+import "../styles/auth-screen.css";
+import { brandStyle, demoProfile } from "../data/bdlp";
+import { countUsers, getCurrentUser } from "../server/auth-db";
+
+const user = getCurrentUser(Astro.request);
+const usersReady = countUsers() > 0;
+const next = Astro.url.searchParams.get("next") || "/settings/";
+const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/settings/";
+
+if (user) {
+	return Astro.redirect(safeNext);
+}
+
+const profile = demoProfile;
+const brandName = profile.business_name || "BDLP Client";
+const formMode = usersReady ? "login" : "setup";
+const title = usersReady ? "Log In" : "Create Admin";
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{title} | {brandName}</title>
+	</head>
+	<body class="bdlp-login-body" style={brandStyle(profile)}>
+		<main class="bdlp-login-screen">
+			<section class="bdlp-login-wrap" aria-label={usersReady ? "Sign in" : "Create administrator account"}>
+				<div class="bdlp-login-brand">
+					<div class="bdlp-login-mark">{brandName.slice(0, 1).toUpperCase()}</div>
+					<h1>{brandName}</h1>
+				</div>
+
+				<form class="bdlp-login-card" data-auth-form data-auth-endpoint={usersReady ? "/api/auth/login" : "/api/auth/setup"} data-next={safeNext}>
+					<h2>{usersReady ? "Log in" : "Create administrator"}</h2>
+					{!usersReady && (
+						<>
+							<label>
+								<span>Name</span>
+								<input type="text" name="name" value="David" autocomplete="name" />
+							</label>
+							<label>
+								<span>Username</span>
+								<input type="text" name="username" value="bdlp-david" autocomplete="username" required />
+							</label>
+						</>
+					)}
+					<label>
+						<span>{usersReady ? "Username or Email Address" : "Email Address"}</span>
+						<input type={usersReady ? "text" : "email"} name={usersReady ? "login" : "email"} autocomplete="username" required autofocus />
+					</label>
+					<label>
+						<span>Password</span>
+						<input type="password" name="password" autocomplete={usersReady ? "current-password" : "new-password"} minlength={usersReady ? undefined : "8"} required />
+					</label>
+					<button type="submit">{usersReady ? "Log In" : "Create Account"}</button>
+					<p data-auth-status aria-live="polite">
+						{usersReady ? "Enter your BDLP app credentials." : "First-run setup creates the first administrator."}
+					</p>
+				</form>
+
+				<div class="bdlp-login-links">
+					<a href="/">&larr; Back to {brandName}</a>
+					<span>{formMode === "login" ? "Protected Astro workspace" : "Local setup"}</span>
+				</div>
+			</section>
+		</main>
+
+		<script>
+			document.querySelector("[data-auth-form]")?.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				const form = event.currentTarget;
+				if (!(form instanceof HTMLFormElement)) return;
+				const status = form.querySelector("[data-auth-status]");
+				const endpoint = form.getAttribute("data-auth-endpoint") || "/api/auth/login";
+				const next = form.getAttribute("data-next") || "/business-overview/";
+				const submit = form.querySelector("button[type='submit']");
+				if (submit instanceof HTMLButtonElement) submit.disabled = true;
+				if (status) status.textContent = "Working...";
+				try {
+					const response = await fetch(endpoint, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(Object.fromEntries(new FormData(form).entries())),
+					});
+					const payload = await response.json();
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Authentication failed.");
+					window.location.assign(next);
+				} catch (error) {
+					if (status) status.textContent = error instanceof Error ? error.message : "Authentication failed.";
+					if (submit instanceof HTMLButtonElement) submit.disabled = false;
+				}
+			});
+		</script>
+	</body>
+</html>

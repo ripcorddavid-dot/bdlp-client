@@ -1,0 +1,39 @@
+{
+  "name": "bdlp-client",
+  "type": "module",
+  "version": "0.0.1",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "tools\\astro.cmd dev",
+    "build": "tools\\astro.cmd build",
+    "preview": "tools\\astro.cmd preview",
+    "test": "tools\\node.cmd --test tests\\*.test.mjs",
+    "test:source-pipeline": "tools\\node.cmd --test tests\\source-pipeline.test.mjs",
+    "start": "tools\\astro-start.cmd",
+    "astro": "tools\\astro.cmd",
+    "astro:dev": "tools\\astro.cmd dev",
+    "astro:build": "tools\\astro.cmd build",
+    "astro:start": "tools\\astro-start.cmd",
+    "node:version": "tools\\node.cmd --version",
+    "npm:version": "tools\\npm.cmd --version",
+    "worker:research": "tools\\node.cmd tools\\research-worker\\server.js",
+    "ai-video:start": "tools\\ai-video-start-comfyui.cmd",
+    "ai-video:start:lowvram": "tools\\ai-video-start-comfyui-lowvram.cmd",
+    "ai-video:check": "tools\\ai-video-check-comfyui.cmd",
+    "ai-video:download:wan22-5b": "tools\\ai-video-download-wan22-5b.cmd",
+    "ai-video:download:wan22-14b-t2v": "tools\\ai-video-download-wan22-14b-t2v.cmd",
+    "ai-image:install:controlnet": "tools\\ai-image-install-flux-controlnet.cmd",
+    "ai-image:install:repair": "tools\\ai-image-install-flux-repair.cmd",
+    "ai-image:download:qwen": "tools\\ai-image-download-qwen-image.cmd",
+    "n8n:start": "tools\\n8n-start.cmd",
+    "n8n:stop": "tools\\n8n-stop.cmd",
+    "n8n:logs": "tools\\n8n-logs.cmd",
+    "n8n:source-info": "tools\\node.cmd tools\\n8n-source-info.js"
+  },
+  "dependencies": {
+    "@astrojs/node": "^10.1.0",
+    "astro": "^6.3.1"
+  }
+}

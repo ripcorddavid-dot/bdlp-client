@@ -1,0 +1,17 @@
+---
+type Props = {
+	title: string;
+	copy: string;
+	items: string[];
+};
+
+const { title, copy, items } = Astro.props;
+---
+
+<aside class="bdlp-glass-card bdlp-glass-card--support">
+	<h3>{title}</h3>
+	<p class="bdlp-card-copy">{copy}</p>
+	<ul class="bdlp-detail-list">
+		{items.map((item) => <li>{item}</li>)}
+	</ul>
+</aside>
