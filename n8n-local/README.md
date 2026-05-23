@@ -23,7 +23,7 @@ http://localhost:5678
 Suggested workflow:
 
 1. Import `workflows/bdlp-content-handoff.workflow.json` into n8n.
-2. Replace every `PASTE_TOKEN_FROM_CONNECTION_MAPS` value with the server-side `BDLP_N8N_TOKEN` from your local `.env` or deployment secret store. The token is no longer rendered in the Astro UI.
+2. Start n8n with `.\tools\npm.cmd run n8n:start`; the script passes the root `.env` into Docker Compose so the workflow can read `BDLP_N8N_TOKEN` and `BDLP_ASTRO_URL` from the n8n environment.
 3. Verify the WordPress connection in Astro under Connections -> Website.
 4. Verify the Email connection and active recipient count in Astro under Connections -> Email.
 5. Keep the WordPress blog route and Astro SMTP newsletter route connected, or replace either with your own n8n-native node.
@@ -36,25 +36,25 @@ Manual build steps if you do not import the workflow:
 2. Add an HTTP Request node:
    - Method: GET
    - URL: `https://your-site.test/api/n8n/due-content`
-   - Header: `x-bdlp-token` with the `BDLP_N8N_TOKEN` value.
+   - Header: `x-bdlp-token` with `={{$env.BDLP_N8N_TOKEN}}`.
 3. Split the returned `items`.
 4. Route each item by `channel`: `blog`, `x`, `linkedin`, `threads`, or `newsletter`.
 5. For `blog`, POST to Astro's WordPress publisher:
    - Method: POST
    - URL: `http://127.0.0.1:4321/api/wordpress/blogs/{{$json.id}}/publish`
-   - Header: `x-bdlp-token` with the `BDLP_N8N_TOKEN` value.
+   - Header: `x-bdlp-token` with `={{$env.BDLP_N8N_TOKEN}}`.
    - JSON body: `{ "status": "publish" }`
    - The Astro endpoint uploads the cover image, creates the WordPress post, and records the live URL.
 6. For `newsletter`, POST to Astro's SMTP sender:
    - Method: POST
    - URL: `http://127.0.0.1:4321/api/n8n/content/{{$json.id}}/send-newsletter`
-   - Header: `x-bdlp-token` with the `BDLP_N8N_TOKEN` value.
+   - Header: `x-bdlp-token` with `={{$env.BDLP_N8N_TOKEN}}`.
    - The Astro endpoint fetches the ready email connection, sends only to active subscribers, blocks paused/unsubscribed subscribers, and records send events.
 7. For social channels, publish with the relevant n8n node.
 8. Add an HTTP Request node after successful social publishing:
    - Method: POST
    - URL: use the item callback URL, usually `{{$json.callback_urls.mark_published}}`
-   - Header: `x-bdlp-token` with the `BDLP_N8N_TOKEN` value.
+   - Header: `x-bdlp-token` with `={{$env.BDLP_N8N_TOKEN}}`.
    - JSON body:
 
 ```json

@@ -32,10 +32,40 @@ test("production environment example defaults are locked down", () => {
 	const envExample = read(".env.example");
 
 	assert.match(envExample, /^BDLP_REQUIRE_AUTH=true$/m);
+	assert.match(envExample, /^BDLP_ALLOWED_ORIGINS=$/m);
+	assert.match(envExample, /^BDLP_BACKUP_DIR=\.\/data\/backups$/m);
 	assert.match(envExample, /^BDLP_SECRET_KEY=$/m);
 	assert.match(envExample, /^BDLP_N8N_TOKEN=$/m);
 	assert.match(envExample, /^BDLP_TIMEZONE=Africa\/Johannesburg$/m);
 	assert.match(envExample, /^BDLP_GENERATE_SOCIAL_IMAGES=false$/m);
+});
+
+test("operations scripts cover backups, admin recovery, and credential setup", () => {
+	const pkg = JSON.parse(read("package.json"));
+	const backup = read("tools/backup-bdlp-data.mjs");
+	const prepare = read("tools/prepare-mvp-operations.mjs");
+	const docs = read("README.md");
+
+	assert.equal(pkg.scripts["backup:data"], "tools\\backup-bdlp-data.cmd");
+	assert.equal(pkg.scripts["ops:prepare"], "tools\\prepare-mvp-operations.cmd");
+	assert.match(backup, /PRAGMA wal_checkpoint\(FULL\)/);
+	assert.match(backup, /BDLP_BACKUP_DIR/);
+	for (const expected of [
+		"BDLP_ADMIN_EMAIL",
+		"BDLP_ADMIN_PASSWORD",
+		"BDLP_WORDPRESS_USERNAME",
+		"BDLP_WORDPRESS_APPLICATION_PASSWORD",
+		"BDLP_SMTP_HOST",
+		"newsletter_subscribers",
+		"publisher_connections",
+		"newsletter_drafts",
+		"website_connections",
+		"encryptSecret",
+	]) {
+		assert.match(prepare, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+	}
+	assert.match(docs, /backup administrator/);
+	assert.match(docs, /backup:data/);
 });
 
 test("wordpress publishing route accepts only session or automation-token callers", () => {
@@ -51,8 +81,9 @@ test("wordpress publishing route accepts only session or automation-token caller
 	assert.ok(publishNode, "starter workflow should include a WordPress publish node");
 	assert.deepEqual(publishNode.parameters.headerParameters.parameters[0], {
 		name: "x-bdlp-token",
-		value: "PASTE_TOKEN_FROM_CONNECTION_MAPS",
+		value: "={{$env.BDLP_N8N_TOKEN}}",
 	});
+	assert.doesNotMatch(JSON.stringify(workflow), /PASTE_TOKEN_FROM_CONNECTION_MAPS/);
 });
 
 test("media uploads reject svg and uploads are served with nosniff", () => {
@@ -148,6 +179,21 @@ test("newsletter sending has subscriber suppression, test-send, and n8n SMTP rou
 	assert.match(sendNode.parameters.url, /send-newsletter/);
 });
 
+test("local n8n runtime receives token and Astro URL from environment", () => {
+	const compose = read("n8n-local/docker-compose.yml");
+	const start = read("tools/n8n-start.cmd");
+	const workflow = read("n8n-local/workflows/bdlp-content-handoff.workflow.json");
+	const docs = read("n8n-local/README.md");
+
+	assert.match(compose, /BDLP_N8N_TOKEN=\$\{BDLP_N8N_TOKEN\}/);
+	assert.match(compose, /BDLP_ASTRO_URL=\$\{BDLP_ASTRO_URL:-http:\/\/127\.0\.0\.1:4321\}/);
+	assert.match(start, /--env-file \.\.\\\.env up -d/);
+	assert.match(workflow, /\$env\.BDLP_N8N_TOKEN/);
+	assert.match(workflow, /\$env\.BDLP_ASTRO_URL/);
+	assert.doesNotMatch(workflow, /PASTE_TOKEN_FROM_CONNECTION_MAPS/);
+	assert.match(docs, /passes the root `\.env` into Docker Compose/);
+});
+
 test("content quality gate blocks generic or under-proofed approval", () => {
 	const humanVoice = read("src/server/human-voice-score.ts");
 	const newsletterDb = read("src/server/newsletter-db.ts");
@@ -229,4 +275,23 @@ test("login is a standalone public screen and settings owns user management", ()
 	assert.match(authDb, /users_username_idx/);
 	assert.match(authDb, /verifyUserLogin\(loginInput/);
 	assert.match(authDb, /Keep at least one administrator account/);
+});
+
+test("session APIs have same-origin write guard and auth rate limiting", () => {
+	const middleware = read("src/middleware.ts");
+	const requestSecurity = read("src/server/request-security.ts");
+	const login = read("src/pages/api/auth/login.ts");
+	const setup = read("src/pages/api/auth/setup.ts");
+
+	assert.match(middleware, /validateSameOriginRequest/);
+	assert.match(middleware, /isUnsafeMethod/);
+	assert.match(middleware, /hasAutomationCredential/);
+	assert.match(requestSecurity, /BDLP_ALLOWED_ORIGINS/);
+	assert.match(requestSecurity, /sec-fetch-site/);
+	assert.match(requestSecurity, /checkRateLimit/);
+	assert.match(requestSecurity, /retryAfterSeconds/);
+	assert.match(login, /checkRateLimit\(request, "auth-login"/);
+	assert.match(login, /clearRateLimit\(request, "auth-login"/);
+	assert.match(setup, /checkRateLimit\(request, "auth-setup"/);
+	assert.match(setup, /clearRateLimit\(request, "auth-setup"/);
 });

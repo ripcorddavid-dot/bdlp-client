@@ -10,6 +10,8 @@ services:
       - N8N_PROTOCOL=http
       - N8N_DIAGNOSTICS_ENABLED=false
       - N8N_PERSONALIZATION_ENABLED=false
+      - BDLP_N8N_TOKEN=${BDLP_N8N_TOKEN}
+      - BDLP_ASTRO_URL=${BDLP_ASTRO_URL:-http://127.0.0.1:4321}
       - TZ=Africa/Johannesburg
     volumes:
       - ./data:/home/node/.n8n

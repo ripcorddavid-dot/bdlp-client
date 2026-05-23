@@ -23,13 +23,13 @@
     },
     {
       "parameters": {
-        "url": "http://127.0.0.1:4321/api/n8n/due-content",
+        "url": "={{($env.BDLP_ASTRO_URL || 'http://127.0.0.1:4321') + '/api/n8n/due-content'}}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "x-bdlp-token",
-              "value": "PASTE_TOKEN_FROM_CONNECTION_MAPS"
+              "value": "={{$env.BDLP_N8N_TOKEN}}"
             }
           ]
         },
@@ -144,7 +144,7 @@
     },
     {
       "parameters": {
-        "content": "WordPress blog publishing and newsletter SMTP sending are now real token-authenticated HTTP calls into Astro. Replace the placeholder failure node with real LinkedIn, X, and Threads publisher nodes before enabling those social channels."
+        "content": "WordPress blog publishing and newsletter SMTP sending are real token-authenticated HTTP calls into Astro. The workflow reads BDLP_N8N_TOKEN and BDLP_ASTRO_URL from the n8n environment. Replace the missing-publisher branch with real LinkedIn, X, and Threads publisher nodes before enabling those social channels."
       },
       "id": "publish-note",
       "name": "Publishing placeholder",
@@ -158,13 +158,13 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{\"http://127.0.0.1:4321/api/wordpress/blogs/\" + $json.id + \"/publish\"}}",
+        "url": "={{($env.BDLP_ASTRO_URL || 'http://127.0.0.1:4321') + '/api/wordpress/blogs/' + $json.id + '/publish'}}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "x-bdlp-token",
-              "value": "PASTE_TOKEN_FROM_CONNECTION_MAPS"
+              "value": "={{$env.BDLP_N8N_TOKEN}}"
             }
           ]
         },
@@ -185,13 +185,13 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{\"http://127.0.0.1:4321/api/n8n/content/\" + $json.id + \"/send-newsletter\"}}",
+        "url": "={{($env.BDLP_ASTRO_URL || 'http://127.0.0.1:4321') + '/api/n8n/content/' + $json.id + '/send-newsletter'}}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "x-bdlp-token",
-              "value": "PASTE_TOKEN_FROM_CONNECTION_MAPS"
+              "value": "={{$env.BDLP_N8N_TOKEN}}"
             }
           ]
         },
@@ -215,7 +215,7 @@
           "parameters": [
             {
               "name": "x-bdlp-token",
-              "value": "PASTE_TOKEN_FROM_CONNECTION_MAPS"
+              "value": "={{$env.BDLP_N8N_TOKEN}}"
             }
           ]
         },

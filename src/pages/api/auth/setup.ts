@@ -7,6 +7,7 @@ import {
 	hasUsers,
 	type AuthUser,
 } from "../../../server/auth-db";
+import { checkRateLimit, clearRateLimit } from "../../../server/request-security";
 
 export const prerender = false;
 
@@ -21,6 +22,25 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 		);
 	}
 
+	const rateLimit = checkRateLimit(request, "auth-setup", "first-admin", {
+		maxAttempts: 5,
+		windowMs: 60 * 60 * 1000,
+		lockMs: 30 * 60 * 1000,
+	});
+
+	if (!rateLimit.ok) {
+		return Response.json(
+			{
+				ok: false,
+				message: rateLimit.message,
+			},
+			{
+				status: 429,
+				headers: rateLimit.retryAfterSeconds ? { "Retry-After": String(rateLimit.retryAfterSeconds) } : undefined,
+			},
+		);
+	}
+
 	try {
 		const payload = (await request.json().catch(() => ({}))) as Partial<AuthUser> & { password?: string };
 		const user = createUser({
@@ -28,6 +48,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			role: "administrator",
 		});
 		const session = createSession(user.id);
+		clearRateLimit(request, "auth-setup", "first-admin");
 		cookies.set(AUTH_COOKIE, session.token, {
 			path: "/",
 			httpOnly: true,
