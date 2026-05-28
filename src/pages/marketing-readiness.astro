@@ -1,0 +1,248 @@
+---
+import { existsSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import AppShell from "../layouts/AppShell.astro";
+import AnalyticsFeedbackPanel from "../components/AnalyticsFeedbackPanel.astro";
+import { getAutomationSummary, getDueAutomationContent, getPublisherConnections } from "../server/automation-db";
+import { countAdministrators, countUsers } from "../server/auth-db";
+import { getScheduleTimezone, getServerEnv, getServerEnvAny } from "../server/env";
+import { getAnalyticsRecommendation } from "../server/funnel-builder";
+import { getNewsletterSendEvents, getNewsletterSubscriberSummary } from "../server/newsletter-subscriber-db";
+import { getWebsiteConnections } from "../server/website-connection-db";
+
+type ReadinessState = "ready" | "review" | "needs" | "failed" | "offline";
+
+type ReadinessCard = {
+	key: string;
+	label: string;
+	value: string;
+	status: ReadinessState;
+	detail: string;
+	action: string;
+	href: string;
+};
+
+const automation = getAutomationSummary();
+const dueItems = getDueAutomationContent(20, Astro.url.origin);
+const publisherConnections = getPublisherConnections();
+const websiteConnections = getWebsiteConnections();
+const subscriberSummary = getNewsletterSubscriberSummary();
+const sendEvents = getNewsletterSendEvents(50);
+const adminCount = countAdministrators();
+const userCount = countUsers();
+const timezone = getScheduleTimezone();
+const dbPath = path.resolve(getServerEnv("BDLP_ASTRO_DB_PATH", "./data/bdlp.sqlite"));
+const backupDir = path.resolve(getServerEnv("BDLP_BACKUP_DIR", path.join(path.dirname(dbPath), "backups")));
+const n8nBaseUrl = getServerEnvAny(["BDLP_N8N_URL", "N8N_URL"]).replace(/\/+$/, "");
+const recommendation = getAnalyticsRecommendation();
+
+function plural(value: number, singular: string, pluralLabel = `${singular}s`): string {
+	return `${value} ${value === 1 ? singular : pluralLabel}`;
+}
+
+function latestBackup(): { file: string; created_at: Date; age_hours: number } | null {
+	if (!existsSync(backupDir)) return null;
+	const backups = readdirSync(backupDir)
+		.filter((file) => /\.sqlite$/i.test(file))
+		.map((file) => {
+			const fullPath = path.join(backupDir, file);
+			const stat = statSync(fullPath);
+			return { file, created_at: stat.mtime, age_hours: Math.round((Date.now() - stat.mtime.getTime()) / 36_000) / 100 };
+		})
+		.sort((left, right) => right.created_at.getTime() - left.created_at.getTime());
+	return backups[0] || null;
+}
+
+async function checkN8n(): Promise<{ online: boolean; detail: string }> {
+	if (!n8nBaseUrl) {
+		return {
+			online: false,
+			detail: "No BDLP_N8N_URL or N8N_URL is configured.",
+		};
+	}
+	try {
+		const response = await fetch(`${n8nBaseUrl}/healthz`, { signal: AbortSignal.timeout(650) });
+		return {
+			online: response.status >= 200 && response.status < 500,
+			detail: `Health endpoint returned HTTP ${response.status}.`,
+		};
+	} catch (error) {
+		return {
+			online: false,
+			detail: error instanceof Error ? error.message : "n8n health check failed.",
+		};
+	}
+}
+
+const n8n = await checkN8n();
+const latestBackupFile = latestBackup();
+const wordpressReady = websiteConnections.filter((connection) =>
+	connection.platform === "wordpress" &&
+	["verified", "ready"].includes(connection.status) &&
+	Boolean(connection.can_publish_posts) &&
+	connection.secret_present
+);
+const wordpressMissing = websiteConnections.filter((connection) =>
+	connection.platform === "wordpress" &&
+	(!["verified", "ready"].includes(connection.status) || !connection.secret_present || !connection.can_publish_posts)
+);
+const emailReady = publisherConnections.filter((connection) =>
+	connection.channel === "email" &&
+	["ready", "n8n_ready"].includes(connection.status) &&
+	Boolean(connection.smtp_host) &&
+	connection.smtp_secret_present &&
+	Boolean(connection.email_from_address || connection.login_identifier)
+);
+const emailMissing = publisherConnections.filter((connection) => connection.channel === "email" && !emailReady.some((ready) => ready.id === connection.id));
+const failedSendEvents = sendEvents.filter((event) => event.status === "failed");
+const failedPublishEvents = automation.recent_events.filter((event) => event.event_type === "failed");
+const failedAutomationRuns = automation.recent_runs.filter((run) => run.status === "failed" || run.status === "forbidden");
+const failedTotal = automation.failed + failedSendEvents.length + failedPublishEvents.length + failedAutomationRuns.length;
+const backupReady = Boolean(latestBackupFile && latestBackupFile.age_hours <= 48);
+const adminReady = adminCount >= 2;
+
+const cards: ReadinessCard[] = [
+	{
+		key: "wordpress",
+		label: "WordPress",
+		value: wordpressReady.length ? `${wordpressReady.length} ready` : "Missing",
+		status: wordpressReady.length ? "ready" : wordpressMissing.length ? "needs" : "needs",
+		detail: wordpressReady.length
+			? `${wordpressReady.map((connection) => connection.site_label).join(", ")} can publish posts.`
+			: wordpressMissing.length
+				? `${wordpressMissing.map((connection) => `${connection.site_label}: ${connection.status}`).join(" | ")}`
+				: "No WordPress publishing target is saved.",
+		action: wordpressReady.length ? "Ready for approved blog publishing." : "Add or verify a WordPress Application Password.",
+		href: "/connections/website/",
+	},
+	{
+		key: "email",
+		label: "Email",
+		value: emailReady.length ? `${emailReady.length} ready` : "Missing SMTP",
+		status: emailReady.length ? "ready" : "needs",
+		detail: emailReady.length
+			? `${emailReady.map((connection) => connection.account_label).join(", ")} can send newsletters.`
+			: emailMissing.length
+				? `${emailMissing.map((connection) => `${connection.account_label}: ${connection.status}`).join(" | ")}`
+				: "No email sender is saved.",
+		action: emailReady.length ? "Ready for test sends and production sends." : "Add SMTP host, sender address, username, and app password.",
+		href: "/connections/email/",
+	},
+	{
+		key: "n8n",
+		label: "n8n",
+		value: n8n.online ? "Online" : "Offline",
+		status: n8n.online ? "ready" : "offline",
+		detail: n8nBaseUrl ? `${n8nBaseUrl} - ${n8n.detail}` : n8n.detail,
+		action: n8n.online ? "Automation runtime is reachable." : "Start Docker/n8n or point BDLP_N8N_URL at the active runtime.",
+		href: "/n8n-connections/",
+	},
+	{
+		key: "subscribers",
+		label: "Subscribers",
+		value: String(subscriberSummary.sendable),
+		status: subscriberSummary.sendable > 0 ? "ready" : "needs",
+		detail: `${subscriberSummary.total} total, ${subscriberSummary.active} active, ${subscriberSummary.suppressed} suppressed.`,
+		action: subscriberSummary.sendable > 0 ? "Newsletter production has recipients." : "Add at least one active subscriber before production sends.",
+		href: "/connections/email/",
+	},
+	{
+		key: "due",
+		label: "Due Now",
+		value: String(dueItems.length),
+		status: dueItems.length > 0 ? "review" : automation.approved > 0 ? "ready" : "needs",
+		detail: `${automation.approved} approved, ${automation.sending} sending, ${automation.published} published. Timezone: ${timezone}.`,
+		action: dueItems.length > 0 ? "Approved content is waiting for n8n or manual publish." : "Approve and schedule content to create an automation queue.",
+		href: "/approved-content-calendar/",
+	},
+	{
+		key: "failures",
+		label: "Failures",
+		value: String(failedTotal),
+		status: failedTotal > 0 ? "failed" : "ready",
+		detail: `${automation.failed} failed content items, ${failedSendEvents.length} failed email events, ${failedPublishEvents.length} failed publish events, ${failedAutomationRuns.length} failed/forbidden automation runs.`,
+		action: failedTotal > 0 ? "Review failed sends, callbacks, and published item states." : "No recent failed sends or publish callbacks are visible.",
+		href: "/approved-content-calendar/",
+	},
+	{
+		key: "backup",
+		label: "Backup",
+		value: latestBackupFile ? `${Math.round(latestBackupFile.age_hours)}h old` : "None",
+		status: backupReady ? "ready" : latestBackupFile ? "review" : "needs",
+		detail: latestBackupFile ? `${latestBackupFile.file} in ${backupDir}` : `No SQLite backup found in ${backupDir}.`,
+		action: backupReady ? "Recent backup exists." : "Run backup:data before credential or publishing changes.",
+		href: "/settings/",
+	},
+	{
+		key: "admins",
+		label: "Admins",
+		value: `${adminCount}/${userCount}`,
+		status: adminReady ? "ready" : "needs",
+		detail: `${plural(userCount, "user")}, ${plural(adminCount, "administrator")}.`,
+		action: adminReady ? "Backup administrator exists." : "Add a second administrator to reduce lockout risk.",
+		href: "/settings/",
+	},
+];
+
+const readyCount = cards.filter((card) => card.status === "ready").length;
+const blockedCount = cards.filter((card) => ["needs", "failed", "offline"].includes(card.status)).length;
+const overallStatus: ReadinessState = blockedCount > 0 ? "needs" : cards.some((card) => card.status === "review") ? "review" : "ready";
+const openItems = cards.filter((card) => card.status !== "ready");
+---
+
+<AppShell
+	active="marketing-readiness"
+	eyebrow="Operations"
+	title="Marketing Automation Readiness"
+	intro="A live preflight for whether BDLP can generate, approve, automate, send, and publish today."
+>
+	<section class={`bdlp-readiness-hero is-${overallStatus}`}>
+		<div>
+			<p class="bdlp-agent-eyebrow">Automation Preflight</p>
+			<h2>{overallStatus === "ready" ? "Ready to run." : "Not fully ready yet."}</h2>
+			<p class="bdlp-agent-intro">
+				{readyCount} of {cards.length} checks are green. This page shows the practical blockers between approved AI content and live marketing automation.
+			</p>
+		</div>
+		<div class="bdlp-readiness-score">
+			<span>{readyCount}/{cards.length}</span>
+			<strong>{blockedCount}</strong>
+			<small>{blockedCount === 0 ? "no blockers" : "open blocker(s)"}</small>
+		</div>
+	</section>
+
+	<AnalyticsFeedbackPanel recommendation={recommendation} />
+
+	<section class="bdlp-readiness-grid" aria-label="Marketing automation readiness checks">
+		{cards.map((card) => (
+			<article class={`bdlp-readiness-card is-${card.status}`}>
+				<div class="bdlp-readiness-card-head">
+					<span>{card.label}</span>
+					<strong>{card.value}</strong>
+				</div>
+				<p>{card.detail}</p>
+				<small>{card.action}</small>
+				<a href={card.href}>Open area</a>
+			</article>
+		))}
+	</section>
+
+	<section class="bdlp-readiness-open">
+		<div class="bdlp-section-heading">
+			<h2>Open Work</h2>
+			<p>These are the checks that still need attention before the automation loop is boring in the best way.</p>
+		</div>
+		{openItems.length === 0 ? (
+			<p class="bdlp-empty-copy">All readiness checks are green.</p>
+		) : (
+			<ul>
+				{openItems.map((item) => (
+					<li>
+						<strong>{item.label}</strong>
+						<span>{item.action}</span>
+					</li>
+				))}
+			</ul>
+		)}
+	</section>
+</AppShell>

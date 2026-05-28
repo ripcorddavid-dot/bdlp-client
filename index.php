@@ -13,7 +13,10 @@ function bdlp_public_astro_base(): string
 	$hostHeader = $_SERVER['HTTP_HOST'] ?? 'localhost';
 	$hostHeader = preg_replace('/:\d+$/', '', $hostHeader) ?: 'localhost';
 	$host = in_array(strtolower($hostHeader), ['127.0.0.1', '::1'], true) ? 'localhost' : $hostHeader;
-	return 'http://' . $host . ':4321';
+	$runtimePortPath = __DIR__ . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'runtime' . DIRECTORY_SEPARATOR . 'bdlp-server.port';
+	$runtimePort = is_file($runtimePortPath) ? trim((string) file_get_contents($runtimePortPath)) : '';
+	$port = preg_match('/^\d{2,5}$/', $runtimePort) ? (int) $runtimePort : 4321;
+	return 'http://' . $host . ':' . $port;
 }
 
 $publicAstroBase = bdlp_public_astro_base();

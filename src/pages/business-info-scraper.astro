@@ -371,10 +371,11 @@ const snapshotCards: SnapshotCard[] = [
 
 			if (startButton instanceof HTMLButtonElement) {
 				startButton.disabled = true;
-				startButton.textContent = "Running scrape...";
+				startButton.textContent = "Starting scrape...";
 			}
-			setStatus("Research is being compiled. Please do not click away while this is running.");
+			setStatus("Starting research in the background. This page will stay responsive.");
 			showResearchModal();
+			await window.bdlpNextPaint?.();
 
 			try {
 				const createResponse = await fetch("/api/research-jobs", {
@@ -390,14 +391,15 @@ const snapshotCards: SnapshotCard[] = [
 				}
 
 				setProgress(created.job);
-				setStatus("Running research flow. Worker will be used if it is online; otherwise the local fallback brief is saved.");
+				setStatus("Research job created. Starting the scraper without blocking the browser.");
+				await window.bdlpNextPaint?.();
 
 				const runResponse = await fetch(`/api/research-jobs/${encodeURIComponent(created.job.id)}/run`, {
 					method: "POST",
 					headers: {
 						"Content-Type": "application/json",
 					},
-					body: "{}",
+					body: JSON.stringify({ async: true }),
 				});
 				const ran = await runResponse.json();
 				if (!runResponse.ok || !ran.ok) {
@@ -405,8 +407,8 @@ const snapshotCards: SnapshotCard[] = [
 				}
 
 				setProgress(ran.job);
-				setStatus("Research brief saved. Reloading the saved brief from SQLite...");
-				window.bdlpNavigateStable(`/business-info-scraper/?bdlp_tab=brief&job=${encodeURIComponent(ran.job.id)}`);
+				setStatus("Research started. Reloading the job progress from SQLite...");
+				window.bdlpNavigateStable(`/business-info-scraper/?bdlp_tab=sources&job=${encodeURIComponent(ran.job.id)}&research_started=1`);
 			} catch (error) {
 				hideResearchModal();
 				setStatus(error instanceof Error ? error.message : "Research job failed.");

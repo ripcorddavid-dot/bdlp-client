@@ -3,7 +3,7 @@ import { getKimiArtifactsForJob, getKimiJob } from "../../../../server/kimi-db";
 
 export const prerender = false;
 
-export const GET: APIRoute = ({ params }) => {
+export const GET: APIRoute = ({ params, url }) => {
 	const job = getKimiJob(params.id || "");
 
 	if (!job) {
@@ -16,9 +16,15 @@ export const GET: APIRoute = ({ params }) => {
 		);
 	}
 
-	return Response.json({
-		ok: true,
-		job,
-		artifacts: getKimiArtifactsForJob(job.id),
-	});
+	const summaryOnly = url.searchParams.get("summary") === "1";
+	return Response.json(summaryOnly
+		? {
+			ok: true,
+			job,
+		}
+		: {
+			ok: true,
+			job,
+			artifacts: getKimiArtifactsForJob(job.id),
+		});
 };

@@ -289,6 +289,7 @@ const intentColumns = [
 		const data = Object.fromEntries(new FormData(form).entries());
 		if (submit instanceof HTMLButtonElement) submit.disabled = true;
 		if (status) status.textContent = "Generating SEO keyword content map...";
+		await window.bdlpNextPaint?.();
 		try {
 			const response = await fetch("/api/seo-content-map", {
 				method: "POST",

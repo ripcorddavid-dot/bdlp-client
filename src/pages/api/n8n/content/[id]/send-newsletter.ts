@@ -6,6 +6,7 @@ import {
 } from "../../../../../server/automation-db";
 import { getCalendarItem } from "../../../../../server/content-calendar-db";
 import { sendNewsletterToActiveSubscribers } from "../../../../../server/newsletter-mailer";
+import { assertPublishLockdownReady } from "../../../../../server/publish-lockdown";
 
 export const prerender = false;
 
@@ -34,6 +35,7 @@ export const POST: APIRoute = async ({ params, request }) => {
 	try {
 		const item = getCalendarItem(itemId);
 		if (!item || item.channel !== "newsletter") throw new Error("Newsletter content item not found.");
+		assertPublishLockdownReady(itemId);
 		if (!["approved", "sending", "failed"].includes(item.status)) {
 			throw new Error("Only approved, sending, or failed newsletters can be sent.");
 		}

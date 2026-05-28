@@ -23,7 +23,7 @@ test("docker build avoids Windows-only npm scripts and huge local payloads", () 
 
 	assert.match(dockerfile, /node node_modules\/astro\/bin\/astro\.mjs build/);
 	assert.doesNotMatch(dockerfile, /RUN npm run build/);
-	for (const ignored of ["ai-video-worker", "tools/n8n-master", "tools/node-v24.15.0-win-x64", ".wordpress-sandbox", ".codex*"]) {
+	for (const ignored of ["tools/n8n-master", "tools/node-v24.15.0-win-x64", ".wordpress-sandbox", ".codex*"]) {
 		assert.match(dockerignore, new RegExp(ignored.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 	}
 });
@@ -38,6 +38,11 @@ test("production environment example defaults are locked down", () => {
 	assert.match(envExample, /^BDLP_N8N_TOKEN=$/m);
 	assert.match(envExample, /^BDLP_TIMEZONE=Africa\/Johannesburg$/m);
 	assert.match(envExample, /^BDLP_GENERATE_SOCIAL_IMAGES=false$/m);
+	assert.match(envExample, /^BDLP_OPENAI_IMAGE_API_ENABLED=false$/m);
+	assert.match(envExample, /^BDLP_OPENAI_IMAGE_MODEL=gpt-image-2$/m);
+	assert.match(envExample, /^BDLP_OPENAI_IMAGE_QUALITY=low$/m);
+	assert.match(envExample, /^BDLP_IMAGE_PROVIDER=openai-gpt-image$/m);
+	assert.match(envExample, /^BDLP_IMAGE_QUEUE_BATCH_LIMIT=1$/m);
 });
 
 test("operations scripts cover backups, admin recovery, and credential setup", () => {
@@ -66,6 +71,59 @@ test("operations scripts cover backups, admin recovery, and credential setup", (
 	}
 	assert.match(docs, /backup administrator/);
 	assert.match(docs, /backup:data/);
+});
+
+test("portable customer package can run without XAMPP or global Node", () => {
+	const pkg = JSON.parse(read("package.json"));
+	const start = read("BDLP-Start.cmd");
+	const stop = read("BDLP-Stop.cmd");
+	const status = read("BDLP-Status.cmd");
+	const portableStart = read("tools/portable-start.ps1");
+	const portableStop = read("tools/portable-stop.ps1");
+	const portableStatus = read("tools/portable-status.ps1");
+	const release = read("tools/create-portable-release.ps1");
+	const productDoc = read("PORTABLE_PRODUCT.md");
+
+	assert.equal(pkg.scripts["portable:release"], "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\\create-portable-release.ps1");
+	for (const script of [start, stop, status]) {
+		assert.match(script, /tools\\portable-/);
+		assert.doesNotMatch(script, /xampp/i);
+		assert.doesNotMatch(script, /npm install/i);
+	}
+	for (const expected of [
+		"tools\\node.cmd",
+		"dist\\server\\entry.mjs",
+		"BDLP_SECRET_KEY",
+		"BDLP_N8N_TOKEN",
+		"Find-Port",
+		"Start-Process",
+		"TcpClient",
+		"$RuntimeDir = Join-Path $DataDir \"runtime\"",
+		"$PidPath = Join-Path $RuntimeDir \"bdlp-server.pid\"",
+		"public\\uploads",
+	]) {
+		assert.match(portableStart, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+	}
+	assert.match(portableStop, /taskkill\.exe \/PID \$pidValue \/T \/F/);
+	assert.match(portableStatus, /BDLP Client is running/);
+	assert.match(portableStatus, /TcpClient/);
+	for (const expected of [
+		"BDLP-Start.cmd",
+		"node_modules",
+		"tools",
+		"node-v24.15.0-win-x64",
+		"CUSTOMER-README.md",
+		"n8n-local",
+		"data\\backups",
+	]) {
+		assert.match(release, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+	}
+	for (const excluded of [".git", ".codex", "reports/", "existing `data/bdlp.sqlite`", "personal credentials"]) {
+		assert.match(productDoc, new RegExp(excluded.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+	}
+	assert.match(productDoc, /Buy, download, unzip, run/);
+	assert.match(productDoc, /No XAMPP/);
+	assert.match(productDoc, /No global Node install/);
 });
 
 test("wordpress publishing route accepts only session or automation-token callers", () => {
@@ -296,18 +354,27 @@ test("content quality gate blocks generic or under-proofed approval", () => {
 	assert.match(socialDb, /status === "approved" && quality\.blockers\.length > 0/);
 });
 
-test("video generation is paused and hidden from the MVP production nav", () => {
+test("local render stacks are removed from the production app", () => {
 	const envExample = read(".env.example");
 	const nav = read("src/data/bdlp.ts");
-	const appShell = read("src/layouts/AppShell.astro");
-	const videoStack = read("src/server/ai-video-stack.ts");
-	const videoRoute = read("src/pages/api/ai-video/jobs/index.ts");
+	const pkg = JSON.parse(read("package.json"));
+	const socialImages = read("src/server/social-image-db.ts");
 
-	assert.match(envExample, /^BDLP_AI_VIDEO_PAUSED=true$/m);
-	assert.match(nav, /key: "ai-video-studio"[\s\S]*hidden: true/);
-	assert.match(appShell, /navItems\.filter\(\(item\) => !item\.hidden\)/);
-	assert.match(videoStack, /isAiVideoGenerationPaused/);
-	assert.match(videoRoute, /Video generation is paused while text and image production are being refined/);
+	assert.doesNotMatch(envExample, /BDLP_AI_V[I]DEO|BDLP_C[O]MFY|BDLP_W[A]N|BDLP_XF[L]UX|BDLP_IMAGE_COMPOSITOR_PY/);
+	assert.doesNotMatch(nav, /ai-v[i]deo-studio|V[i]deo Studio/);
+	assert.equal(pkg.scripts["ai-" + "video:start"], undefined);
+	assert.equal(pkg.scripts["ai-" + "video:check"], undefined);
+	const removedProviderPattern = new RegExp([
+		"C[o]mfyUI",
+		"F[l]ux",
+		"Q[w]en",
+		"G[w]en",
+		"W[a]n2",
+		"ai-v[i]deo-worker",
+		"compose-social-" + "image",
+		"BDLP_IMAGE_COMPOSITOR_PY",
+	].join("|"), "i");
+	assert.doesNotMatch(socialImages, removedProviderPattern);
 });
 
 test("ai production prompts prefer human, specific, entertaining copy over generic filler", () => {
@@ -325,7 +392,6 @@ test("ai production prompts prefer human, specific, entertaining copy over gener
 	]) {
 		assert.match(`${kimiDb}\n${fieldAssist}\n${humanVoice}`, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 	}
-	assert.match(kimiDb, /VIDEO_PROMPT: N\/A - video generation parked/);
 	assert.doesNotMatch(kimiDb, /buildVideoPromptForItem/);
 });
 

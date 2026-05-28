@@ -1,0 +1,359 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import AnalyticsFeedbackPanel from "../components/AnalyticsFeedbackPanel.astro";
+import { getAiContextReadiness } from "../server/context-readiness";
+import { getAnalyticsRecommendation } from "../server/funnel-builder";
+import { getRepurposedAssets, getRepurposingRuns, getRepurposingSourceOptions } from "../server/repurposing-engine";
+
+const readiness = getAiContextReadiness();
+const sourceOptions = getRepurposingSourceOptions();
+const recentAssets = getRepurposedAssets(18);
+const recentRuns = getRepurposingRuns(8);
+const recommendation = getAnalyticsRecommendation();
+const tomorrow = new Date();
+tomorrow.setDate(tomorrow.getDate() + 1);
+const dateValue = (date: Date) => date.toISOString().slice(0, 10);
+const blogOptions = sourceOptions.filter((item) => item.type === "blog");
+const newsOptions = sourceOptions.filter((item) => item.type === "news");
+---
+
+<AppShell
+	active="repurposing-engine"
+	eyebrow="Content Repurposing"
+	title="Content Repurposing Engine"
+	intro="Pick one blog or news item and save a complete repurposed content set into BDLP."
+>
+	<section class="bdlp-repurpose-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">Evergreen Storage</p>
+			<h2>Every generated post is saved somewhere.</h2>
+			<p class="bdlp-agent-intro">
+				Newsletter drafts, LinkedIn angles, X posts, Threads threads, FAQ/snippets, and image prompt sets are stored with source lineage so the work is reviewable later.
+			</p>
+		</div>
+		<div class="bdlp-repurpose-kpis">
+			<div>
+				<span>Sources</span>
+				<strong>{sourceOptions.length}</strong>
+			</div>
+			<div>
+				<span>Packages</span>
+				<strong>{recentRuns.length}</strong>
+			</div>
+			<div class={readiness.ready ? "is-ready" : "is-review"}>
+				<span>Context</span>
+				<strong>{readiness.score}%</strong>
+			</div>
+		</div>
+	</section>
+
+	<AnalyticsFeedbackPanel recommendation={recommendation} />
+
+	<section class="bdlp-repurpose-studio" aria-label="Repurposing studio canvas">
+		<div class="bdlp-repurpose-source-node">
+			<span>Long-form source</span>
+			<strong data-repurpose-studio-source-title>Choose a blog or news item</strong>
+			<p data-repurpose-studio-source-meta>Ready to become a connected content package.</p>
+		</div>
+		<div class="bdlp-repurpose-flow" data-repurpose-flow>
+			<article data-channel-node="newsletter">
+				<span>Newsletter</span>
+				<strong data-channel-count>1</strong>
+				<p>Inbox-ready draft</p>
+			</article>
+			<article data-channel-node="linkedin">
+				<span>LinkedIn</span>
+				<strong data-channel-count>5</strong>
+				<p>Angle variations</p>
+			</article>
+			<article data-channel-node="x">
+				<span>X</span>
+				<strong data-channel-count>5</strong>
+				<p>Short posts</p>
+			</article>
+			<article data-channel-node="threads">
+				<span>Threads</span>
+				<strong data-channel-count>1</strong>
+				<p>Thread draft</p>
+			</article>
+			<article data-channel-node="image">
+				<span>Images</span>
+				<strong data-channel-count>4</strong>
+				<p>Prompt set</p>
+			</article>
+			<article data-channel-node="blog">
+				<span>Website</span>
+				<strong data-channel-count>1</strong>
+				<p>FAQ/snippet</p>
+			</article>
+		</div>
+	</section>
+
+	<div class="bdlp-repurpose-layout">
+		<form class="bdlp-workspace-panel bdlp-repurpose-form" data-repurpose-form data-context-ready={readiness.ready ? "1" : "0"}>
+			<div class="bdlp-section-heading">
+				<h2>Create Repurposed Set</h2>
+				<p>Generates newsletter version, 5 LinkedIn angles, 5 short X posts, a Threads thread, image prompts, and FAQ/snippet.</p>
+			</div>
+
+			{!readiness.ready && (
+				<div class="bdlp-context-quality-callout needs-work">
+					<strong>AI Context Profile is not ready.</strong>
+					<p>{readiness.message}</p>
+				</div>
+			)}
+
+			<div class="bdlp-repurpose-field-grid">
+				<label class="bdlp-repurpose-field-wide">
+					<span>Source Blog Or News Item</span>
+					<select name="source_key" required data-repurpose-source-select>
+						<option value="">Choose source content</option>
+						{blogOptions.length > 0 && (
+							<optgroup label="Blogs">
+								{blogOptions.map((item) => (
+									<option value={`${item.type}:${item.id}`} data-title={item.title} data-meta={item.meta}>{item.title} - {item.meta}</option>
+								))}
+							</optgroup>
+						)}
+						{newsOptions.length > 0 && (
+							<optgroup label="News">
+								{newsOptions.map((item) => (
+									<option value={`${item.type}:${item.id}`} data-title={item.title} data-meta={item.meta}>{item.title} - {item.meta}</option>
+								))}
+							</optgroup>
+						)}
+					</select>
+				</label>
+				<label>
+					<span>Start Date</span>
+					<input type="date" name="start_date" value={dateValue(tomorrow)} required />
+				</label>
+				<label>
+					<span>Initial Status</span>
+					<select name="status">
+						<option value="review" selected>Review</option>
+						<option value="draft">Draft</option>
+					</select>
+				</label>
+			</div>
+
+			<div class="bdlp-repurpose-source-preview" data-repurpose-source-preview hidden>
+				<span>Selected Source</span>
+				<strong data-repurpose-source-title></strong>
+				<p data-repurpose-source-meta></p>
+			</div>
+
+			<div class="bdlp-repurpose-checklist" aria-label="Generated output checklist">
+				<span>Package includes</span>
+				<ul>
+					<li>1 newsletter draft</li>
+					<li>5 LinkedIn angle posts</li>
+					<li>5 short X posts</li>
+					<li>1 Threads thread</li>
+					<li>1 image prompt set</li>
+					<li>1 website FAQ/snippet draft</li>
+				</ul>
+			</div>
+
+			<div class="bdlp-repurpose-actions">
+				<button type="submit" class="button button-primary" disabled={!readiness.ready || sourceOptions.length === 0}>Generate Repurposed Set</button>
+				<a class="button" href="/content-calendar/">Review Calendar</a>
+			</div>
+			<p class="bdlp-card-copy" data-repurpose-status aria-live="polite"></p>
+		</form>
+
+		<aside class="bdlp-workspace-panel bdlp-repurpose-output">
+			<div class="bdlp-section-heading">
+				<h2>Generated Output</h2>
+				<p data-repurpose-output-summary>No repurposed set generated in this browser session.</p>
+			</div>
+			<div class="bdlp-repurpose-output-list" data-repurpose-output-list></div>
+			<div class="bdlp-repurpose-prompt-panel" data-repurpose-prompt-panel hidden>
+				<strong>Image Prompt Set</strong>
+				<ul data-repurpose-prompt-list></ul>
+			</div>
+			<div class="bdlp-repurpose-output-actions" data-repurpose-output-actions hidden>
+				<a class="button button-primary" href="/content-calendar/">Open Review Calendar</a>
+				<a class="button" href="/approved-content-calendar/">Approved Queue</a>
+			</div>
+		</aside>
+	</div>
+
+	<section class="bdlp-repurpose-history">
+		<div class="bdlp-section-heading">
+			<h2>Stored Repurposing Work</h2>
+			<p>Recent packages and generated assets, including prompt sets and website snippets that are not direct social posts.</p>
+		</div>
+		<div class="bdlp-repurpose-history-grid">
+			{recentRuns.map((run) => (
+				<article class="is-package">
+					<span>package</span>
+					<strong>{run.source_title}</strong>
+					<p>{run.summary}</p>
+				</article>
+			))}
+			{recentAssets.length === 0 && recentRuns.length === 0 ? (
+				<p class="bdlp-empty-copy">No repurposed assets saved yet.</p>
+			) : (
+				recentAssets.map((asset) => (
+					<article>
+						<span>{asset.asset_type}</span>
+						<strong>{asset.title}</strong>
+						<p>{asset.source_title}</p>
+					</article>
+				))
+			)}
+		</div>
+	</section>
+
+	<script is:inline>
+		(() => {
+			const form = document.querySelector("[data-repurpose-form]");
+			const status = document.querySelector("[data-repurpose-status]");
+			const summary = document.querySelector("[data-repurpose-output-summary]");
+			const list = document.querySelector("[data-repurpose-output-list]");
+			const actions = document.querySelector("[data-repurpose-output-actions]");
+			const promptPanel = document.querySelector("[data-repurpose-prompt-panel]");
+			const promptList = document.querySelector("[data-repurpose-prompt-list]");
+			const sourceSelect = document.querySelector("[data-repurpose-source-select]");
+			const sourcePreview = document.querySelector("[data-repurpose-source-preview]");
+			const sourceTitle = document.querySelector("[data-repurpose-source-title]");
+			const sourceMeta = document.querySelector("[data-repurpose-source-meta]");
+			const studioSourceTitle = document.querySelector("[data-repurpose-studio-source-title]");
+			const studioSourceMeta = document.querySelector("[data-repurpose-studio-source-meta]");
+			const channelNodes = Array.from(document.querySelectorAll("[data-channel-node]"));
+
+			function updateSourcePreview() {
+				if (!(sourceSelect instanceof HTMLSelectElement) || !sourcePreview) return;
+				const option = sourceSelect.selectedOptions[0];
+				const title = option?.getAttribute("data-title") || "";
+				const meta = option?.getAttribute("data-meta") || "";
+				sourcePreview.hidden = !title;
+				if (sourceTitle) sourceTitle.textContent = title;
+				if (sourceMeta) sourceMeta.textContent = meta;
+				if (studioSourceTitle) studioSourceTitle.textContent = title || "Choose a blog or news item";
+				if (studioSourceMeta) studioSourceMeta.textContent = meta || "Ready to become a connected content package.";
+			}
+
+			function channelLabel(channel) {
+				return {
+					newsletter: "Newsletter",
+					linkedin: "LinkedIn",
+					x: "X",
+					threads: "Threads",
+					blog: "Website FAQ",
+				}[channel] || channel;
+			}
+
+			function updateChannelMap(result) {
+				const counts = (result.items || []).reduce((totals, item) => {
+					totals[item.channel] = (totals[item.channel] || 0) + 1;
+					return totals;
+				}, {});
+				counts.image = (result.image_prompts || []).length;
+				channelNodes.forEach((node) => {
+					const channel = node.getAttribute("data-channel-node") || "";
+					const count = node.querySelector("[data-channel-count]");
+					if (count) count.textContent = String(counts[channel] || 0);
+					node.classList.toggle("is-filled", Boolean(counts[channel]));
+				});
+			}
+
+			function renderResult(result) {
+				if (!summary || !list) return;
+				summary.textContent = result.summary || "Repurposed content saved.";
+				list.innerHTML = "";
+				const groups = (result.items || []).reduce((totals, item) => {
+					if (!totals[item.channel]) totals[item.channel] = [];
+					totals[item.channel].push(item);
+					return totals;
+				}, {});
+				["newsletter", "linkedin", "x", "threads", "blog"].forEach((channel) => {
+					const items = groups[channel] || [];
+					if (!items.length) return;
+					const lane = document.createElement("section");
+					lane.className = `bdlp-repurpose-output-lane is-${channel}`;
+					const laneHeader = document.createElement("div");
+					laneHeader.className = "bdlp-repurpose-output-lane-header";
+					const label = document.createElement("span");
+					label.textContent = channelLabel(channel);
+					const count = document.createElement("strong");
+					count.textContent = `${items.length} saved`;
+					laneHeader.append(label, count);
+					lane.append(laneHeader);
+					items.forEach((item) => {
+						const article = document.createElement("article");
+						article.className = `bdlp-repurpose-output-item is-${item.channel}`;
+						const type = document.createElement("span");
+						type.textContent = item.asset_type;
+						const title = document.createElement("strong");
+						title.textContent = item.title;
+						const preview = document.createElement("p");
+						preview.textContent = item.preview || `${item.status} - ${item.scheduled_at || "unscheduled"}`;
+						const meta = document.createElement("small");
+						meta.textContent = `${item.status} - ${item.scheduled_at || "unscheduled"}`;
+						const link = document.createElement("a");
+						link.href = item.href;
+						link.textContent = "Open item";
+						article.append(type, title, preview, meta, link);
+						lane.append(article);
+					});
+					list.append(lane);
+				});
+				if (promptList) {
+					promptList.innerHTML = "";
+					(result.image_prompts || []).forEach((prompt) => {
+						const item = document.createElement("li");
+						item.textContent = prompt;
+						promptList.append(item);
+					});
+				}
+				if (promptPanel) promptPanel.hidden = !(result.image_prompts || []).length;
+				if (actions) actions.hidden = false;
+				updateChannelMap(result);
+			}
+
+			sourceSelect?.addEventListener("change", updateSourcePreview);
+			updateSourcePreview();
+
+			form?.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(form instanceof HTMLFormElement)) return;
+				const submit = form.querySelector("button[type='submit']");
+				const data = new FormData(form);
+				const [sourceType, sourceId] = String(data.get("source_key") || "").split(":");
+				if (!sourceType || !sourceId) {
+					if (status) status.textContent = "Choose a blog or news item first.";
+					return;
+				}
+				const payload = {
+					source_type: sourceType,
+					source_id: sourceId,
+					start_date: data.get("start_date"),
+					status: data.get("status"),
+				};
+				if (submit instanceof HTMLButtonElement) submit.disabled = true;
+				if (status) status.textContent = "Generating repurposed content set...";
+				await window.bdlpNextPaint?.();
+				try {
+					const response = await fetch("/api/repurposing/generate", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(payload),
+					});
+					const json = await response.json().catch(() => ({}));
+					if (!response.ok || !json.ok) throw new Error(json.message || "Content could not be repurposed.");
+					renderResult(json.result);
+					if (status) status.textContent = json.message || "Repurposed content saved.";
+					window.bdlpToast?.(json.message || "Repurposed content saved.", "success");
+				} catch (error) {
+					const message = error instanceof Error ? error.message : "Content could not be repurposed.";
+					if (status) status.textContent = message;
+					window.bdlpToast?.(message, "failed");
+				} finally {
+					if (submit instanceof HTMLButtonElement) submit.disabled = form.getAttribute("data-context-ready") !== "1";
+				}
+			});
+		})();
+	</script>
+</AppShell>

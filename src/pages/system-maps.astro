@@ -51,7 +51,7 @@ const subscriberSummary = getNewsletterSubscriberSummary();
 const mediaAssets = getMediaAssets(120);
 const userCount = countUsers();
 const adminCount = countAdministrators();
-const imageProvider = getServerEnvAny(["BDLP_IMAGE_PROVIDER"], "comfyui-auto");
+const imageProvider = getServerEnvAny(["BDLP_IMAGE_PROVIDER"], "openai-gpt-image");
 const imageGenerationEnabled = getServerEnvAny(["BDLP_GENERATE_SOCIAL_IMAGES"], "true").toLowerCase() !== "false";
 const wordpressConnections = websiteConnections.filter((connection) => connection.platform === "wordpress");
 const verifiedWordPressConnections = wordpressConnections.filter((connection) =>
@@ -79,7 +79,7 @@ const imageReadinessState: MapState = imageGenerationEnabled
 	: "optional";
 const imageReadinessMessage = imageGenerationEnabled
 	? imageProblemCount > 0
-		? `${imageProblemCount} image item(s) need attention. Live ComfyUI health checks stay on the dedicated image actions so this map loads fast.`
+		? `${imageProblemCount} image item(s) need attention. Live provider checks stay on the dedicated image actions so this map loads fast.`
 		: imageActiveCount > 0
 			? `${imageActiveCount} image item(s) are queued or running.`
 			: "Image generation is enabled; no live service probe is run on this map page."
@@ -784,7 +784,7 @@ const openEnds = [
 			<div class="bdlp-system-map-section">
 				<div class="bdlp-section-heading">
 					<h3>Media Image Map</h3>
-					<p>Images are separate from video generation. The current map covers prompts, generation readiness, media assets, and content attachment.</p>
+					<p>The current map covers GPT Image prompts, OpenAI generation readiness, media assets, and content attachment.</p>
 				</div>
 				<ol class="bdlp-system-flow-line bdlp-system-flow-line--media">
 					{mediaFlow.map((step, index) => (

@@ -1,0 +1,153 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import AnalyticsFeedbackPanel from "../components/AnalyticsFeedbackPanel.astro";
+import { getAnalyticsRecommendation } from "../server/funnel-builder";
+import { getGeneratedWorkLibrary } from "../server/generated-work-library";
+
+const library = getGeneratedWorkLibrary();
+const recommendation = getAnalyticsRecommendation();
+const packageTypes = ["automation", "campaign", "funnel", "repurposing", "manual"];
+const typeCounts = Object.fromEntries(packageTypes.map((type) => [type, library.packages.filter((item) => item.package_type === type).length]));
+---
+
+<AppShell
+	active="generated-work-library"
+	eyebrow="Generated Work Library"
+	title="Generated Work Library"
+	intro="One place to inspect every generated package, its saved items, sources, schedules, and publishing state."
+>
+	<section class="bdlp-library-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">Unified Index</p>
+			<h2>All generated work, stitched together.</h2>
+			<p class="bdlp-agent-intro">
+				Campaigns, funnels, repurposing packages, automation recipe runs, and manual single posts are grouped here so review and publishing work does not feel scattered.
+			</p>
+			<div class="bdlp-calendar-hero-actions">
+				<a class="button button-primary" href="/content-calendar/">Open Review Calendar</a>
+				<a class="button" href="/approved-content-calendar/">Approved Queue</a>
+			</div>
+		</div>
+		<div class="bdlp-library-kpis">
+			<div>
+				<span>Packages</span>
+				<strong>{library.counts.packages}</strong>
+			</div>
+			<div>
+				<span>Items</span>
+				<strong>{library.counts.items}</strong>
+			</div>
+			<div class={library.counts.failed > 0 ? "is-failed" : "is-ready"}>
+				<span>Failed</span>
+				<strong>{library.counts.failed}</strong>
+			</div>
+		</div>
+	</section>
+
+	<AnalyticsFeedbackPanel recommendation={recommendation} />
+
+	<section class="bdlp-workspace-panel bdlp-library-summary">
+		<div class="bdlp-library-status-strip">
+			<div><span>Review</span><strong>{library.counts.review}</strong></div>
+			<div><span>Approved</span><strong>{library.counts.approved}</strong></div>
+			<div><span>Scheduled</span><strong>{library.counts.scheduled}</strong></div>
+			<div><span>Published</span><strong>{library.counts.published}</strong></div>
+		</div>
+		<div class="bdlp-library-type-strip">
+			{packageTypes.map((type) => (
+				<span>{type}<strong>{typeCounts[type]}</strong></span>
+			))}
+		</div>
+	</section>
+
+	<section class="bdlp-workspace-panel bdlp-library-packages">
+		<div class="bdlp-section-heading">
+			<h2>Generated Packages</h2>
+			<p>Each package shows source type, date, channels, review state, failures, and source references.</p>
+		</div>
+		{library.packages.length === 0 ? (
+			<div class="bdlp-empty-state">
+				<p class="bdlp-panel-copy">No generated packages saved yet.</p>
+			</div>
+		) : (
+			<div class="bdlp-library-package-grid">
+				{library.packages.map((pkg) => (
+					<article class:list={["bdlp-library-package-card", `is-${pkg.package_type}`, { "has-failures": pkg.failed_count > 0 }]}>
+						<div class="bdlp-library-package-top">
+							<span>{pkg.package_type}</span>
+							<strong>{pkg.title}</strong>
+							<p>{pkg.summary}</p>
+						</div>
+						<div class="bdlp-library-package-meta">
+							<span>{pkg.source_type}</span>
+							<span>{pkg.created_at || "created date unknown"}</span>
+							<span>{pkg.channel_summary}</span>
+							<span>{pkg.source_summary}</span>
+						</div>
+						<div class="bdlp-library-package-stats">
+							<div><span>Review</span><strong>{pkg.review_count}</strong></div>
+							<div><span>Approved</span><strong>{pkg.approved_count}</strong></div>
+							<div><span>Scheduled</span><strong>{pkg.scheduled_count}</strong></div>
+							<div><span>Published</span><strong>{pkg.published_count}</strong></div>
+							<div class={pkg.failed_count > 0 ? "is-failed" : ""}><span>Failed</span><strong>{pkg.failed_count}</strong></div>
+						</div>
+						<div class="bdlp-library-item-list">
+							{pkg.items.length === 0 ? (
+								<p>No linked review items found yet.</p>
+							) : (
+								pkg.items.slice(0, 8).map((item) => (
+									<a href={item.href}>
+										<span>{item.channel}</span>
+										<strong>{item.title}</strong>
+										<em>{item.status} {item.scheduled_at ? `- ${item.scheduled_at}` : "- unscheduled"}</em>
+									</a>
+								))
+							)}
+							{pkg.items.length > 8 && <p>+{pkg.items.length - 8} more linked item{pkg.items.length - 8 === 1 ? "" : "s"}</p>}
+						</div>
+					</article>
+				))}
+			</div>
+		)}
+	</section>
+
+	<section class="bdlp-workspace-panel bdlp-library-items">
+		<div class="bdlp-section-heading">
+			<h2>All Saved Items</h2>
+			<p>Every blog, newsletter, LinkedIn, X, Threads, FAQ/snippet, and prompt-backed content item in one operational list.</p>
+		</div>
+		<div class="bdlp-library-table">
+			<div class="bdlp-library-table-head">
+				<span>Item</span>
+				<span>Origin</span>
+				<span>Status</span>
+				<span>Sources</span>
+				<span>Schedule</span>
+			</div>
+			{library.items.slice(0, 120).map((item) => (
+				<a class:list={["bdlp-library-table-row", `is-${item.status}`, `is-${item.channel}`]} href={item.channel === "newsletter" ? `/newsletter-builder/?draft=${item.id}` : `/content-calendar/?item=${item.id}`}>
+					<span>
+						<strong>{item.title}</strong>
+						<em>{item.channel_label} - {item.content_type}</em>
+					</span>
+					<span>
+						<strong>{item.origin_label}</strong>
+						<em>{item.package_label}</em>
+					</span>
+					<span>
+						<strong>{item.status_label}</strong>
+						<em>{item.approval_blocker_count > 0 ? `${item.approval_blocker_count} blocker${item.approval_blocker_count === 1 ? "" : "s"}` : "No blockers flagged"}</em>
+					</span>
+					<span>
+						<strong>{item.source_count}</strong>
+						<em>{item.image_prompt ? "Image prompt saved" : "No image prompt"}</em>
+					</span>
+					<span>
+						<strong>{item.scheduled_at || "Unscheduled"}</strong>
+						<em>{item.published_at || item.published_url ? "Published record saved" : "Not published"}</em>
+					</span>
+				</a>
+			))}
+		</div>
+	</section>
+</AppShell>

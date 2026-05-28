@@ -33,6 +33,7 @@ import { getFreshNewsItems, getLatestNewsScanRun, type NewsItem, type NewsScanRu
 import { getNewsletterDraft, getNewsletterDrafts, saveNewsletterDraft, type NewsletterDraft } from "./newsletter-db";
 import { getMediaAssetsByIds, mediaAssetTextExcerpt } from "./media-db";
 import { getPersonas, type Persona } from "./persona-db";
+import { applyPromptOverride, logPromptAuditEvent, promptOverrideIdForKimiKind } from "./prompt-studio-db";
 import { getLatestResearchJob, type ResearchBrief, type ResearchCitation, type ResearchCompetitor } from "./research-db";
 import { getLatestSeoContentMap, type SeoContentMap } from "./seo-map-db";
 import { scoreHumanVoice } from "./human-voice-score";
@@ -222,7 +223,6 @@ type GeneratedItem = {
 	visual_strategy?: string;
 	image_negative_prompt?: string;
 	image_prompt?: string;
-	video_prompt?: string;
 	quality_score?: number;
 	news_item_id?: string;
 	source_labels: string[];
@@ -1181,7 +1181,6 @@ function enrichGeneratedItem(item: GeneratedItem, snapshot: KimiWorkspaceSnapsho
 	const withPrompts = {
 		...base,
 		image_prompt: buildImagePromptForItem(base, snapshot),
-		video_prompt: "N/A - video generation parked",
 	};
 	return {
 		...withPrompts,
@@ -1237,6 +1236,10 @@ function kimiTemperature(model: string): number {
 	return model.startsWith("kimi-k2") ? 1 : 0.3;
 }
 
+export function kimiSystemPrompt(): string {
+	return "You are Kimi inside BDLP. Be concise, practical, grounded in the provided workspace context, and link public source URLs whenever you use news, website, article, blog, or social-source material. Avoid AI-sounding filler and write like a useful person, not a brochure.";
+}
+
 async function callKimiModel(prompt: string, model: string, maxTokens: number, timeoutMs: number): Promise<{ text: string; model: string }> {
 	const apiKey = getKimiApiKey();
 	if (!apiKey) throw new Error("Kimi API key is not configured.");
@@ -1257,7 +1260,7 @@ async function callKimiModel(prompt: string, model: string, maxTokens: number, t
 				messages: [
 					{
 						role: "system",
-						content: "You are Kimi inside BDLP. Be concise, practical, grounded in the provided workspace context, and link public source URLs whenever you use news, website, article, blog, or social-source material. Avoid AI-sounding filler and write like a useful person, not a brochure.",
+						content: applyPromptOverride("kimi.system", kimiSystemPrompt()),
 					},
 					{
 						role: "user",
@@ -1304,7 +1307,7 @@ async function callKimi(prompt: string, deepRequest: boolean): Promise<{ text: s
 	for (const model of models) {
 		try {
 			const isDeepModel = deepRequest && model === settings.model;
-			return await callKimiModel(prompt, model, isDeepModel ? 6000 : 1800, isDeepModel ? 90000 : 45000);
+			return await callKimiModel(prompt, model, isDeepModel ? 3600 : 1800, isDeepModel ? 90000 : 45000);
 		} catch (error) {
 			lastError = error instanceof Error ? error : new Error("Kimi generation failed.");
 		}
@@ -1818,9 +1821,7 @@ Rules:
 - For blog items, FINAL_APPROVAL must be either "Ready for human approval after proof check" or "Needs human proof/context before publishing", with one short reason.
 - For every item, WARNINGS must list claims, proof gaps, or platform risks that need human review. Write "None" only when there are no meaningful risks.
 - For every item, PUBLISH_READINESS_SCORE must be a strict 0-100 score for how ready this is to approve.
-- For every item, VISUAL_STRATEGY must choose one visual type: human scene, office/clinic setting, product/service detail, abstract educational visual, editorial blog cover, trust/proof visual, or problem/solution visual.
-- Image and video generation are parked for now. Focus on text quality. If a media field is required by the format, keep it short and mark it parked for the future GPT Image 2 pass.
-- For every item, IMAGE_NEGATIVE_PROMPT must include no AI text, no readable screens, no close-up hands, no fake logos, broken letters, anatomy errors, and niche-specific risks.
+- Do not generate image or video assets in this step. Astro will create GPT Image prompts later from the saved text drafts.
 - Use a punchy, high-signal, short-line direct-response structure without copying any named creator's style.
 - Organic social posts should have a strong hook, quick tension, practical insight, useful takeaway, and a soft human CTA when appropriate.
 - Organic social posts should feel entertaining enough to finish: give the reader a small "that is true" moment, a quick smile, or a useful reframe without forcing a joke.
@@ -1845,12 +1846,7 @@ Rules:
 - Helpful posts should teach one useful idea before asking for anything.
 - Marketing posts should still deliver value first, then make one specific low-pressure offer.
 - No emojis unless the brand voice explicitly asks for them.
-- Image prompts are parked for now; do not let media prompt work distract from the article, newsletter, or social copy.
-- Image prompts in a batch must vary by post topic. Do not reuse the same scene repeatedly. Rotate between consultation moments, reception scenes, team planning, treatment-room details, object-led metaphors, patient journey visuals, and calm negative-space covers where appropriate.
-- Match the visual to the topic: trust/proof posts should show reassurance; content/automation posts should show planning or workflow without readable text; treatment posts should use clean non-graphic clinic context; website/enquiry posts should use reception or booking context; mistake/risk posts should use quieter conceptual scenes.
-- Image prompts must avoid in-image text by default: no words, letters, numbers, charts, labels, UI panels, documents, fake logos, or signs unless the user explicitly asks for exact text.
-- Image prompts that include people must specify normal anatomy, relaxed hands, hands not close to camera, no extra arms, no extra fingers, no fused fingers, no missing fingers, no warped faces, and no crowded group poses.
-- For dental/healthcare work, image prompts should feel ethical, calm, professional, patient-education focused, and non-graphic. Use reception, consultation, team, or trust-building scenes instead of procedures.
+- Stay focused on text. Image prompts will be produced separately in the content calendar.
 - Do not invent case studies, prices, awards, credentials, or fake metrics.
 - Vary the hooks and angles across the batch.
 - If context quality is below 100%, stay conservative and do not overclaim. Use the missing context as an internal quality guardrail.
@@ -1884,10 +1880,6 @@ READABILITY_PASS: for blog only; otherwise N/A
 FINAL_APPROVAL: for blog only; otherwise N/A
 PUBLISH_READINESS_SCORE: 0-100 strict publish readiness score
 WARNINGS: human review warnings, or None
-VISUAL_STRATEGY: selected visual type plus why it fits
-IMAGE_NEGATIVE_PROMPT: negative prompt rules for image generation
-IMAGE_PROMPT: one production-ready prompt for a branded image; include industry-specific visual direction, audience, scene, mood, composition, brand style, no in-image text, and anatomy/text failure modes to avoid
-VIDEO_PROMPT: N/A - video generation parked
 BODY: final post, thread, newsletter HTML, or blog HTML
 ---`;
 	}
@@ -1955,6 +1947,68 @@ Return:
 	};
 
 	return prompts[kind];
+}
+
+function effectiveGeneratorPrompt(job: KimiJob, snapshot: KimiWorkspaceSnapshot): string {
+	const kind = normalizeKind(job.input.kind || job.kind);
+	return applyPromptOverride(promptOverrideIdForKimiKind(kind), buildGeneratorPrompt(job, snapshot));
+}
+
+export function buildKimiPromptPreview(input: KimiJobInput = {}): {
+	prompt_id: string;
+	kind: KimiJobKind;
+	system_base: string;
+	system_effective: string;
+	user_base: string;
+	user_effective: string;
+} {
+	const snapshot = buildKimiWorkspaceSnapshot();
+	const kind = normalizeKind(input.kind || "calendar_batch");
+	const settings = getKimiSettings();
+	const job: KimiJob = {
+		id: "prompt-preview",
+		title: "Prompt preview",
+		kind,
+		status: "queued",
+		progress: 0,
+		stage: "Preview",
+		provider: "kimi",
+		model: kind === "chat" ? settings.fast_model : settings.model,
+		prompt: "",
+		input: {
+			channels: ["blog", "newsletter", "linkedin", "x", "threads"],
+			count: 1,
+			start_date: new Date().toISOString().slice(0, 10),
+			duration_weeks: 2,
+			posts_per_day: 1,
+			post_time: "09:00",
+			marketing_every_n: 4,
+			content_mix: "balanced",
+			humor_level: "medium",
+			use_fresh_news: true,
+			trend_angle: "auto",
+			campaign: "Next useful marketing campaign",
+			generation_notes: "Preview prompt for operator review. Replace this with the exact creative direction when running a real job.",
+			message: "What should we create next?",
+			...input,
+			kind,
+		},
+		output: null,
+		error: "",
+		created_at: "",
+		updated_at: "",
+		completed_at: null,
+	};
+	const userBase = buildGeneratorPrompt(job, snapshot);
+	const promptId = promptOverrideIdForKimiKind(kind);
+	return {
+		prompt_id: promptId,
+		kind,
+		system_base: kimiSystemPrompt(),
+		system_effective: applyPromptOverride("kimi.system", kimiSystemPrompt()),
+		user_base: userBase,
+		user_effective: applyPromptOverride(promptId, userBase),
+	};
 }
 
 function buildCampaignBrief(snapshot: KimiWorkspaceSnapshot, input: KimiJobInput): string {
@@ -3591,10 +3645,6 @@ const generatedFieldNames = [
 	"FINAL_APPROVAL",
 	"PUBLISH_READINESS_SCORE",
 	"WARNINGS",
-	"VISUAL_STRATEGY",
-	"IMAGE_NEGATIVE_PROMPT",
-	"IMAGE_PROMPT",
-	"VIDEO_PROMPT",
 	"BODY",
 ] as const;
 
@@ -3671,10 +3721,6 @@ function parseGeneratedItems(text: string, fallbackChannel: ContentChannel, slot
 			final_approval: fieldOrBlank(generatedField(chunk, "FINAL_APPROVAL")),
 			publish_readiness_score: generatedField(chunk, "PUBLISH_READINESS_SCORE") ? clampInt(generatedField(chunk, "PUBLISH_READINESS_SCORE"), 70, 0, 100) : undefined,
 			warnings: fieldOrBlank(generatedField(chunk, "WARNINGS")),
-			visual_strategy: fieldOrBlank(generatedField(chunk, "VISUAL_STRATEGY")),
-			image_negative_prompt: fieldOrBlank(generatedField(chunk, "IMAGE_NEGATIVE_PROMPT")),
-			image_prompt: cleanText(generatedField(chunk, "IMAGE_PROMPT"), 2000),
-			video_prompt: cleanText(generatedField(chunk, "VIDEO_PROMPT"), 2000),
 			quality_score: qualityValue ? clampInt(qualityValue, 70, 0, 100) : undefined,
 			source_labels: sourceValue
 				? sourceLabels(...sourceValue.split(/[,>|/]/).map((label) => label.trim()))
@@ -3718,13 +3764,22 @@ export async function runKimiJob(id: string): Promise<KimiJob> {
 		error: "",
 	});
 	const snapshot = buildKimiWorkspaceSnapshot();
-	const prompt = buildGeneratorPrompt(job, snapshot);
+	const prompt = effectiveGeneratorPrompt(job, snapshot);
 
 	job = updateKimiJob(id, {
 		status: "running",
 		progress: 45,
 		stage: "Generating Kimi output",
 		prompt,
+	});
+	logPromptAuditEvent({
+		prompt_id: promptOverrideIdForKimiKind(normalizeKind(job.input.kind || job.kind)),
+		job_id: job.id,
+		channel: normalizeChannels(job.input.channels).join(",") || job.kind,
+		title: job.title,
+		model: job.model,
+		prompt,
+		notes: "Kimi job prompt used for generation. Output items are saved separately after parsing.",
 	});
 
 	let method = "Local Astro fallback synthesis. Add BDLP_KIMI_API_KEY or KIMI_API_KEY to the Astro server environment for live Kimi.";
@@ -3774,10 +3829,6 @@ export async function runKimiJob(id: string): Promise<KimiJob> {
 							`FINAL_APPROVAL: ${item.channel === "blog" ? "Ready for human approval after proof check." : "N/A"}`,
 							`PUBLISH_READINESS_SCORE: ${publishReadinessScoreForItem(item, item.body, [])}`,
 							`WARNINGS: None`,
-							`VISUAL_STRATEGY: ${imageVisualStrategyForItem(item).strategy}`,
-							`IMAGE_NEGATIVE_PROMPT: ${imageVisualStrategyForItem(item).negative_prompt}`,
-							`IMAGE_PROMPT: ${item.image_prompt || buildImagePromptForItem(item, snapshot)}`,
-							"VIDEO_PROMPT: N/A - video generation parked",
 							`BODY: ${item.body}`,
 							"---",
 						].join("\n"))
@@ -3810,7 +3861,12 @@ export async function runKimiJob(id: string): Promise<KimiJob> {
 		const expected = slots.length * channels.length;
 		const fallbackItems = localCalendarItems(snapshot, job.input);
 		const items = generated.length >= expected ? generated.slice(0, expected) : fallbackItems;
-		const mediaGenerationParkedReason = "Image and video generation are parked while the text editorial pipeline is being tested.";
+		const imageGenerationEnabled = /^(1|true|yes|on)$/i.test(getServerEnvAny(["BDLP_GENERATE_SOCIAL_IMAGES"], "false"));
+		const imageGenerationStatus = imageGenerationEnabled ? "queued" : "none";
+		const imageGenerationNote = imageGenerationEnabled
+			? "GPT Image prompt is ready. Generate the image from the calendar when you want to spend one render."
+			: "Image generation is disabled with BDLP_GENERATE_SOCIAL_IMAGES; the GPT Image prompt is saved for later.";
+		const mediaGenerationParkedReason = "Video generation is parked while text and GPT Image production are refined.";
 		const baseUniquenessRecords = loadContentUniquenessRecords(1200);
 		const currentBatchUniquenessRecords: ContentUniquenessRecord[] = [];
 		const preparedItems: Array<{
@@ -3993,6 +4049,9 @@ export async function runKimiJob(id: string): Promise<KimiJob> {
 			const blogSaveStatus = (uniquenessReport && !uniquenessReport.is_unique) || !sourceClaimCheck.passed || humanVoiceReport.score < 55
 				? "draft"
 				: blogEditorial?.final.status || "draft";
+			const finalImagePrompt = item.channel === "blog"
+				? String(blogEditorial?.final.image_prompt || item.image_prompt || buildImagePromptForItem({ ...item, body }, snapshot))
+				: String(item.image_prompt || buildImagePromptForItem({ ...item, body }, snapshot));
 
 			const metadata: JsonRecord = {
 				campaign: oneLine(job.input.campaign, 180),
@@ -4005,15 +4064,14 @@ export async function runKimiJob(id: string): Promise<KimiJob> {
 				why_it_works: item.why_it_works || whyItemWorks({ ...item, body }),
 				platform_notes: item.platform_notes || platformNotesForChannel(item.channel),
 				quality_score: item.quality_score || qualityScoreForItem({ ...item, body }),
-				image_prompt: item.channel === "blog" ? blogEditorial?.final.image_prompt || "" : "",
-				visual_strategy: item.channel === "blog" ? "Image generation parked for the next image-provider pass; cover concept is stored in the editorial package." : item.visual_strategy || visualStrategy.strategy,
+				image_prompt: finalImagePrompt,
+				visual_strategy: item.visual_strategy || visualStrategy.strategy,
 				visual_type: visualStrategy.visual_type,
 				image_negative_prompt: item.image_negative_prompt || visualStrategy.negative_prompt,
 				warnings: warnings.length ? warnings.join("\n") : "None",
 				publish_readiness_score: publishReadinessScore,
-				video_prompt: "N/A - video generation parked",
-				media_generation_parked: true,
-				media_generation_note: mediaGenerationParkedReason,
+				media_generation_parked: !imageGenerationEnabled,
+				media_generation_note: imageGenerationNote,
 				derived_from_blog_package: Boolean(derivedFromBlogEditorial),
 				derived_from_blog_title: derivedFromBlogEditorial?.final.title || "",
 				derived_from_blog_score: derivedFromBlogEditorial?.quality_gate.score || 0,
@@ -4080,9 +4138,9 @@ export async function runKimiJob(id: string): Promise<KimiJob> {
 					human_voice_warnings: String(metadata.human_voice_warnings || ""),
 					publish_readiness_score: publishReadinessScore,
 					approval_warnings: String(metadata.warnings || ""),
-					image_prompt: "",
-					image_generation_status: "none",
-					image_generation_error: mediaGenerationParkedReason,
+					image_prompt: finalImagePrompt,
+					image_generation_status: imageGenerationStatus,
+					image_generation_error: imageGenerationEnabled ? "" : imageGenerationNote,
 				});
 				metadata.newsletter_draft_id = draft.id;
 				savedDraftIds.push(draft.id);
@@ -4125,8 +4183,8 @@ export async function runKimiJob(id: string): Promise<KimiJob> {
 					editorial_package: String(metadata.editorial_package || ""),
 					publish_readiness_score: Number(metadata.publish_readiness_score) || 0,
 					approval_warnings: String(metadata.warnings || ""),
-					image_generation_status: "none",
-					image_generation_error: mediaGenerationParkedReason,
+					image_generation_status: imageGenerationStatus,
+					image_generation_error: imageGenerationEnabled ? "" : imageGenerationNote,
 				});
 				savedBlogDraftIds.push(blog.id);
 				blogDraftsSaved += 1;
@@ -4164,9 +4222,9 @@ export async function runKimiJob(id: string): Promise<KimiJob> {
 					human_voice_warnings: String(metadata.human_voice_warnings || ""),
 					publish_readiness_score: publishReadinessScore,
 					approval_warnings: String(metadata.warnings || ""),
-					image_prompt: "",
-					image_generation_status: "none",
-					image_generation_error: mediaGenerationParkedReason,
+					image_prompt: finalImagePrompt,
+					image_generation_status: imageGenerationStatus,
+					image_generation_error: imageGenerationEnabled ? "" : imageGenerationNote,
 				});
 				savedContentItemIds.push(contentItem.id);
 				contentItemsSaved += 1;

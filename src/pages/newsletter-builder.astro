@@ -416,6 +416,7 @@ function stateLabel(draft: NewsletterDraft | NewsletterTemplate): string {
 			setStatus("Generating newsletter from Business Context, Research Brief, and Persona. Please do not click away while this is running.");
 			if (generateButton instanceof HTMLButtonElement) generateButton.disabled = true;
 			showNewsletterModal();
+			await window.bdlpNextPaint?.();
 			try {
 				const url = new URL("/api/newsletters/default", window.location.origin);
 				if (personaId) url.searchParams.set("persona_id", personaId);

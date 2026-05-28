@@ -218,6 +218,7 @@ const statusLabels = {
 				if (!id) return;
 				if (button instanceof HTMLButtonElement) button.disabled = true;
 				setStatus("Verifying WordPress REST access...");
+				await window.bdlpNextPaint?.();
 				try {
 					const response = await fetch(`/api/website-connections/${encodeURIComponent(id)}/verify`, { method: "POST" });
 					const result = await readJson(response);

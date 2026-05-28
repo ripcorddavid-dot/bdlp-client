@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { authorizeAutomationRequest, recordAutomationRun } from "../../../../../server/automation-db";
 import { getCurrentUser } from "../../../../../server/auth-db";
+import { assertPublishLockdownReady } from "../../../../../server/publish-lockdown";
 import { publishBlogToWordPress } from "../../../../../server/wordpress-publisher";
 
 export const prerender = false;
@@ -31,6 +32,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
 
 	try {
 		if (!itemId) return Response.json({ ok: false, message: "Missing blog draft id." }, { status: 400 });
+		assertPublishLockdownReady(itemId);
 
 		const payload = (await request.json().catch(() => ({}))) as {
 			connection_id?: unknown;

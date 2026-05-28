@@ -1,0 +1,303 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R 7 0 R 9 0 R 11 0 R 13 0 R ] /Count 5 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 7640 >>
+stream
+BT /F1 22 Tf 1 0 0 1 36 560 Tm (BDLP Client Software State Report) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 530 Tm (Generated 2026-05-25 12:09. Scope: current local repository, latest test/build/smoke verification, and the marketing automation) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 518 Tm (features built so far.) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 500 Tm (Executive Summary) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 478 Tm (BDLP Client is now a strong internal MVP and operator beta for AI marketing automation. The core software loop exists: create) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 466 Tm (campaigns, generate lead funnels, repurpose long-form work, run automation recipes, review generated work, approve content, simulate) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 454 Tm (publish/send effects, and see analytics recommendations across the main operating screens.) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 436 Tm (It is not yet public-launch ready until live operational proof is completed: SMTP/IMAP newsletter sending, subscriber consent/list) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 424 Tm (health, n8n workflow activation, one real WordPress publish, backups, and second-admin coverage.) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 406 Tm (Overall State At A Glance) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 384 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 375 Tm (| Area                    | State            | PublicReady   | Evidence                              | Remaining                          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 366 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 357 Tm (| C                       | W                | B             | Smoke generated 5 items across blog,  | Needs real editorial review before |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 348 Tm (|                         |                  |               | newsletter, LinkedIn, X, Threads.     | public publishing.                 |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 339 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 330 Tm (| Lead Magnet + Funnel    | W                | B             | Smoke generated 7 funnel items and    | Needs real subscriber consent,     |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 321 Tm (| Builder                 |                  |               | analytics UI is wired.                | landing page publication path, and |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 312 Tm (|                         |                  |               |                                       | conversion tracking.               |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 303 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 294 Tm (| Content Repurposing     | W                | B             | Smoke generated 13 repurposed items   | Needs more real content samples    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 285 Tm (| Engine                  |                  |               | plus 4 image prompts.                 | and reviewer feedback.             |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 276 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 267 Tm (| A                       | Working and      | B             | All 6 recipes smoke-tested with exact | Live n8n execution should be       |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 258 Tm (|                         | hardened         |               | saved output counts and run history   | verified after workflow            |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 249 Tm (|                         |                  |               | links.                                | activation.                        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 240 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 231 Tm (| G                       | W                | B             | Unified package and item tracking is  | Add filters/export after real      |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 222 Tm (|                         |                  |               | covered by tests.                     | volume accumulates.                |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 213 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 204 Tm (| Review Calendar +       | W                | B             | Smoke moved one generated blog to     | Needs live publishing rehearsal    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 195 Tm (| Approved Queue          |                  |               | approved and found it in Approved     | with real credentials.             |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 186 Tm (|                         |                  |               | Queue.                                |                                    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 177 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 168 Tm (| P                       | W                | Good          | Smoke dry run returned 0 warnings and | Keep simulator as required         |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 159 Tm (|                         |                  | guardrail     | 3 would-mark steps.                   | preflight before live              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 150 Tm (|                         |                  |               |                                       | sends/publishes.                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 141 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 132 Tm (| Marketing Readiness     | W                | Internal ops  | Displays WordPress, email, n8n,       | Live environment values must be    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 123 Tm (| Dashboard               |                  | ready         | subscribers, due work, failures,      | confirmed before launch.           |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 114 Tm (|                         |                  |               | backup/admin.                         |                                    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 105 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 96 Tm (| A                       | Visible across   | E             | Shared panel shows best channel,      | Needs real analytics connectors or |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 87 Tm (|                         | core screens     |               | source URL, next creation, weak CTA,  | disciplined manual entry.          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 78 Tm (|                         |                  |               | repurpose next.                       |                                    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 69 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 9578 >>
+stream
+BT /F2 7 Tf 1 0 0 1 36 560 Tm (| A                       | P                | N             | E                                     | Wire GPT Image 2 connection when   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 551 Tm (|                         |                  |               |                                       | available.                         |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 542 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 533 Tm (| A                       | P                | N             | Tests confirm video is hidden from    | Keep parked until core marketing   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 524 Tm (|                         |                  |               | production nav.                       | loop is stable.                    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 515 Tm (+-------------------------+------------------+---------------+---------------------------------------+------------------------------------+) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 498 Tm (What Is Good To Go) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 476 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 467 Tm (| Item                               | Why                                                                      | Evidence                            |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 458 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 449 Tm (| Local/built marketing generation   | Campaign, funnel, repurposing, recipes, calendar approval, and simulator | s                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 440 Tm (| flow                               | all pass smoke.                                                          |                                     |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 431 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 422 Tm (| H                                  | G                                                                        | Review Calendar and Approved Queue  |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 413 Tm (|                                    |                                                                          | tests pass.                         |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 404 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 395 Tm (| S                                  | U                                                                        | s                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 386 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 377 Tm (| P                                  | Shows target site, email path, subscribers, n8n callbacks, payload,      | publish-simulator tests and smoke   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 368 Tm (|                                    | would-mark steps.                                                        | pass.                               |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 359 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 350 Tm (| O                                  | Readiness dashboard and generated library provide one place to see       | marketing-readiness and             |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 341 Tm (|                                    | status.                                                                  | generated-work-library tests pass.  |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 332 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 323 Tm (| R                                  | C                                                                        | a                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 314 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 305 Tm (| P                                  | A                                                                        | n                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 296 Tm (+------------------------------------+--------------------------------------------------------------------------+-------------------------------------+) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 279 Tm (What Is Not Yet Public Ready) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 257 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 248 Tm (| Area                         | CurrentGap                                        | PublicRisk  | Needed                                            |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 239 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 230 Tm (| L                            | SMTP/IMAP credentials and real recipient list     | H           | Send test to admin, confirm subscriber consent,   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 221 Tm (|                              | must be verified in deployment.                   |             | send production to small list.                    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 212 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 203 Tm (| n                            | Workflow import/activation and real run history   | H           | Import workflow, activate, run approved item      |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 194 Tm (|                              | still need live proof.                            |             | handoff, confirm callback events.                 |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 185 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 176 Tm (| W                            | Code path and simulator exist, but final real     | H           | Publish one approved blog through selected        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 167 Tm (|                              | publish target should be proven.                  |             | WordPress target and verify URL.                  |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 158 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 149 Tm (| A                            | Recommendations need real                         | M           | Add connector/manual routine and enter first 2-4  |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 140 Tm (|                              | views/clicks/opens/replies/conversions.           |             | weeks of performance data.                        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 131 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 122 Tm (| P                            | Domain, SSL, env vars, backups, and admin access  | H           | R                                                 |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 113 Tm (|                              | need launch checklist.                            |             |                                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 104 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 95 Tm (| S                            | Social posts are generated; live social nodes can | M           | Choose manual publish or connect platform         |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 86 Tm (|                              | remain manual/placeholder for MVP.                |             | automation later.                                 |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 77 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 68 Tm (| G                            | P                                                 | L           | A                                                 |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 59 Tm (+------------------------------+---------------------------------------------------+-------------+---------------------------------------------------+) Tj ET
+
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 8690 >>
+stream
+BT /F1 15 Tf 1 0 0 1 36 560 Tm (Loose Ends To Tighten) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 538 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 529 Tm (| LooseEnd                                     | Impact                                                    | Owner            | Priority   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 520 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 511 Tm (| Run live smoke checks, not only skipped      | Confirms actual deployed services rather than static      | O                | H          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 502 Tm (| integration tests                            | code.                                                     |                  |            |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 493 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 484 Tm (| S                                            | Newsletter automation cannot prove production value       | M                | H          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 475 Tm (|                                              | without recipients.                                       |                  |            |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 466 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 457 Tm (| A                                            | Shows workflow from generation to approval to             | C                | H          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 448 Tm (|                                              | publish/send.                                             |                  |            |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 439 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 430 Tm (| A                                            | R                                                         | O                | H          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 421 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 412 Tm (| A                                            | AI recommendations improve only when real performance     | M                | M          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 403 Tm (|                                              | data is entered.                                          |                  |            |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 394 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 385 Tm (| D                                            | K                                                         | M                | M          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 376 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 367 Tm (| C                                            | Prevents publishing before credentials, subscribers, and  | P                | M          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 358 Tm (|                                              | backups are ready.                                        |                  |            |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 349 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 340 Tm (| K                                            | A                                                         | P                | L          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 331 Tm (+----------------------------------------------+-----------------------------------------------------------+------------------+------------+) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 314 Tm (Verification Results) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 292 Tm (+----------------------------------+--------------+---------------------+---------------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 283 Tm (| Check                            | Result       | Count               | Notes                                                               |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 274 Tm (+----------------------------------+--------------+---------------------+---------------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 265 Tm (| F                                | P            | 8                   | A                                                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 256 Tm (+----------------------------------+--------------+---------------------+---------------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 247 Tm (| F                                | P            | 34 passed / 3       | S                                                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 238 Tm (|                                  |              | skipped             |                                                                     |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 229 Tm (+----------------------------------+--------------+---------------------+---------------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 220 Tm (| P                                | P            | C                   | A                                                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 211 Tm (+----------------------------------+--------------+---------------------+---------------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 202 Tm (| M                                | P            | A                   | B                                                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 193 Tm (+----------------------------------+--------------+---------------------+---------------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 184 Tm (| P                                | P            | 0                   | D                                                                   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 175 Tm (+----------------------------------+--------------+---------------------+---------------------------------------------------------------------+) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 158 Tm (Chart 1: Capability Maturity) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 136 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 127 Tm (| Capability                      | Score  | Chart                        | Notes                                                          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 118 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 109 Tm (| C                               | 8      | #                            | B                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 100 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 91 Tm (| L                               | 8      | #                            | B                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 82 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 73 Tm (| R                               | 8      | #                            | H                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 64 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 12 0 R >>
+endobj
+12 0 obj
+<< /Length 8796 >>
+stream
+BT /F2 7 Tf 1 0 0 1 36 560 Tm (| A                               | 8      | #                            | A                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 551 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 542 Tm (| R                               | 8      | #                            | G                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 533 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 524 Tm (| L                               | 5      | #                            | N                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 515 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 506 Tm (| L                               | 6      | #                            | C                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 497 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 488 Tm (| L                               | 5      | #                            | T                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 479 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 470 Tm (| A                               | 6      | #                            | U                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 461 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 452 Tm (| P                               | 6      | #                            | S                                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 443 Tm (+---------------------------------+--------+------------------------------+----------------------------------------------------------------+) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 426 Tm (Chart 2: Automation Recipe Smoke Results) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 404 Tm (+--------------------------------------------+------------+----------+-----------+----------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 395 Tm (| Recipe                                     | Expected   | Saved    | History   | Status   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 386 Tm (+--------------------------------------------+------------+----------+-----------+----------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 377 Tm (| W                                          | 2          | 2        | 2         | P        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 368 Tm (+--------------------------------------------+------------+----------+-----------+----------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 359 Tm (| N                                          | 5          | 5        | 5         | P        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 350 Tm (+--------------------------------------------+------------+----------+-----------+----------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 341 Tm (| P                                          | 5          | 5        | 5         | P        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 332 Tm (+--------------------------------------------+------------+----------+-----------+----------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 323 Tm (| A                                          | 6          | 6        | 6         | P        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 314 Tm (+--------------------------------------------+------------+----------+-----------+----------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 305 Tm (| M                                          | 4          | 4        | 4         | P        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 296 Tm (+--------------------------------------------+------------+----------+-----------+----------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 287 Tm (| S                                          | 3          | 3        | 3         | P        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 278 Tm (+--------------------------------------------+------------+----------+-----------+----------+) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 261 Tm (Chart 3: Public Launch Risk) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 239 Tm (+------------------------------------------------------+-----------+------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 230 Tm (| Risk                                                 | Level     | Chart                        | Mitigation                                              |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 221 Tm (+------------------------------------------------------+-----------+------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 212 Tm (| Sending newsletters before consent/subscribers are   | H         | #                            | Import consented list, send admin test, then controlled |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 203 Tm (| clean                                                |           |                              | production send.                                        |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 194 Tm (+------------------------------------------------------+-----------+------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 185 Tm (| n                                                    | H         | #                            | Import/activate workflow and record successful          |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 176 Tm (|                                                      |           |                              | automation run.                                         |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 167 Tm (+------------------------------------------------------+-----------+------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 158 Tm (| P                                                    | H         | #                            | Use publish simulator and require selected target       |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 149 Tm (|                                                      |           |                              | verification.                                           |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 140 Tm (+------------------------------------------------------+-----------+------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 131 Tm (| A                                                    | M         | #                            | Label early recommendations as directional and collect  |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 122 Tm (|                                                      |           |                              | analytics weekly.                                       |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 113 Tm (+------------------------------------------------------+-----------+------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 104 Tm (| T                                                    | M         | #                            | Batch in 2-week increments and keep approval blockers   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 95 Tm (|                                                      |           |                              | visible.                                                |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 86 Tm (+------------------------------------------------------+-----------+------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 77 Tm (| A                                                    | L         | #                            | Keep video parked and add GPT Image 2 after core loop   |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 68 Tm (|                                                      |           |                              | stabilizes.                                             |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 59 Tm (+------------------------------------------------------+-----------+------------------------------+---------------------------------------------------------+) Tj ET
+
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 14 0 R >>
+endobj
+14 0 obj
+<< /Length 3462 >>
+stream
+BT /F1 15 Tf 1 0 0 1 36 560 Tm (Recommended Finish Plan) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 538 Tm (+--------+------------------------------+---------------------------------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 529 Tm (| Phase  | Focus                        | Deliverable                                             | Exit                                                    |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 520 Tm (+--------+------------------------------+---------------------------------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 511 Tm (| 1      | P                            | One approved blog published and one test newsletter     | Public URL exists; send event logged; simulator matches |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 502 Tm (|        |                              | sent.                                                   | payload.                                                |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 493 Tm (+--------+------------------------------+---------------------------------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 484 Tm (| 2      | A                            | I                                                       | R                                                       |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 475 Tm (+--------+------------------------------+---------------------------------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 466 Tm (| 3      | S                            | One lead magnet funnel with small consented subscriber  | L                                                       |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 457 Tm (|        |                              | list.                                                   |                                                         |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 448 Tm (+--------+------------------------------+---------------------------------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 439 Tm (| 4      | C                            | V                                                       | A                                                       |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 430 Tm (+--------+------------------------------+---------------------------------------------------------+---------------------------------------------------------+) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 421 Tm (| 5      | P                            | B                                                       | S                                                       |) Tj ET
+BT /F2 7 Tf 1 0 0 1 36 412 Tm (+--------+------------------------------+---------------------------------------------------------+---------------------------------------------------------+) Tj ET
+BT /F1 15 Tf 1 0 0 1 36 395 Tm (Operator Notes) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 373 Tm (- T) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 361 Tm (- Do not call it public-ready until live WordPress, newsletter, n8n, backup, and admin checks are proven in the deployment) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 349 Tm (  environment.) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 337 Tm (- K) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 325 Tm (- R) Tj ET
+BT /F1 9 Tf 1 0 0 1 36 313 Tm (- U) Tj ET
+
+endstream
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000143 00000 n 
+0000000213 00000 n 
+0000000281 00000 n 
+0000000417 00000 n 
+0000008109 00000 n 
+0000008245 00000 n 
+0000017875 00000 n 
+0000018012 00000 n 
+0000026755 00000 n 
+0000026893 00000 n 
+0000035742 00000 n 
+0000035880 00000 n 
+trailer
+<< /Size 15 /Root 1 0 R >>
+startxref
+39395
+%%EOF

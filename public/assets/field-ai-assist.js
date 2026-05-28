@@ -169,6 +169,7 @@
 		button.setAttribute("aria-busy", "true");
 		button.innerHTML = busyIcon;
 		markField(field, "AI is writing a focused suggestion...", false);
+		await window.bdlpNextPaint?.();
 
 		try {
 			const response = await fetch("/api/ai/field-assist", {

@@ -1,5 +1,6 @@
 ---
 import AppShell from "../layouts/AppShell.astro";
+import AnalyticsFeedbackPanel from "../components/AnalyticsFeedbackPanel.astro";
 import {
 	contentChannelProfiles,
 	contentStatusLabels,
@@ -10,6 +11,7 @@ import {
 } from "../server/content-calendar-db";
 import { getAutomationSummary } from "../server/automation-db";
 import { getScheduleTimezone } from "../server/env";
+import { getAnalyticsRecommendation } from "../server/funnel-builder";
 import { getNewsletterSubscriberSummary } from "../server/newsletter-subscriber-db";
 import { getWebsiteConnections } from "../server/website-connection-db";
 
@@ -20,6 +22,7 @@ const automation = getAutomationSummary();
 const scheduleTimezone = getScheduleTimezone();
 const newsletterRecipientSummary = getNewsletterSubscriberSummary();
 const websiteConnections = getWebsiteConnections(10);
+const recommendation = getAnalyticsRecommendation();
 const wordpressPublishingConnections = websiteConnections.filter((item) => item.platform === "wordpress" && ["ready", "verified"].includes(item.status) && item.can_publish_posts);
 const publishingWebsite = wordpressPublishingConnections[0];
 const channelKeys: ContentChannel[] = ["x", "linkedin", "threads", "newsletter", "blog"];
@@ -62,6 +65,27 @@ function emptyMessage(): string {
 		</section>
 	</div>
 
+	<div class="bdlp-calendar-modal-layer" data-approved-simulator-layer hidden>
+		<div class="bdlp-calendar-modal-scrim" data-approved-simulator-close></div>
+		<section class="bdlp-calendar-modal bdlp-approved-simulator-modal" aria-modal="true" role="dialog" aria-labelledby="approved-simulator-title">
+			<div class="bdlp-calendar-modal-head">
+				<div>
+					<span class="bdlp-chip">Dry Run</span>
+					<h3 id="approved-simulator-title">Publish Simulator</h3>
+				</div>
+				<button type="button" class="bdlp-icon-button" data-approved-simulator-close aria-label="Close simulator">X</button>
+			</div>
+			<div class="bdlp-calendar-modal-body">
+				<div class="bdlp-approved-simulator-summary" data-approved-simulator-summary></div>
+				<div class="bdlp-approved-simulator-grid" data-approved-simulator-grid></div>
+				<pre class="bdlp-approved-simulator-payload" data-approved-simulator-payload></pre>
+			</div>
+			<div class="bdlp-calendar-modal-actions">
+				<button type="button" class="button" data-approved-simulator-close>Close</button>
+			</div>
+		</section>
+	</div>
+
 	<section class="bdlp-calendar-page-hero">
 		<div class="bdlp-calendar-page-hero-copy">
 			<span class="bdlp-chip">Approved Workflow</span>
@@ -94,6 +118,8 @@ function emptyMessage(): string {
 			</div>
 		</div>
 	</section>
+
+	<AnalyticsFeedbackPanel recommendation={recommendation} />
 
 	<section class="bdlp-workspace-panel">
 		<div class="bdlp-section-heading">
@@ -283,6 +309,9 @@ function emptyMessage(): string {
 							<div class="bdlp-lead-console-actions">
 								<button type="submit" class="button">Save Schedule</button>
 								<button type="button" class="button" data-approved-generate-image={item.id}>{item.image_url ? "Regenerate Image" : "Generate Image"}</button>
+								<button type="button" class="button" data-approved-simulate-publish={item.id}>
+									Dry Run
+								</button>
 								{item.channel === "blog" && (
 									<>
 										<label class="bdlp-lead-console-field bdlp-approved-publish-target">
@@ -323,6 +352,10 @@ function emptyMessage(): string {
 		const busyTitle = document.querySelector("[data-approved-busy-title]");
 		const busyCopy = document.querySelector("[data-approved-busy-copy]");
 		const busyElapsed = document.querySelector("[data-approved-busy-elapsed]");
+		const simulatorLayer = document.querySelector("[data-approved-simulator-layer]");
+		const simulatorSummary = document.querySelector("[data-approved-simulator-summary]");
+		const simulatorGrid = document.querySelector("[data-approved-simulator-grid]");
+		const simulatorPayload = document.querySelector("[data-approved-simulator-payload]");
 		let busyTimer = 0;
 		let busyStart = 0;
 
@@ -364,6 +397,82 @@ function emptyMessage(): string {
 			return response.json().catch(() => ({ ok: false, message: "The server did not return a readable response." }));
 		}
 
+		function closeSimulator() {
+			if (simulatorLayer) simulatorLayer.hidden = true;
+		}
+
+		function appendSimulatorCard(title, lines) {
+			if (!simulatorGrid) return;
+			const card = document.createElement("article");
+			card.className = "bdlp-approved-simulator-card";
+			const heading = document.createElement("strong");
+			heading.textContent = title;
+			card.appendChild(heading);
+			const list = document.createElement("ul");
+			lines.filter(Boolean).forEach((line) => {
+				const item = document.createElement("li");
+				item.textContent = String(line);
+				list.appendChild(item);
+			});
+			if (!list.children.length) {
+				const item = document.createElement("li");
+				item.textContent = "Nothing selected for this step.";
+				list.appendChild(item);
+			}
+			card.appendChild(list);
+			simulatorGrid.appendChild(card);
+		}
+
+		function renderSimulator(simulation) {
+			if (!simulatorLayer || !simulatorSummary || !simulatorGrid || !simulatorPayload) return;
+			simulatorSummary.textContent = "";
+			simulatorGrid.textContent = "";
+			const title = document.createElement("h4");
+			title.textContent = `${simulation.item.channel.toUpperCase()} dry run: ${simulation.item.title}`;
+			const copy = document.createElement("p");
+			copy.textContent = simulation.warnings.length
+				? `${simulation.warnings.length} warning${simulation.warnings.length === 1 ? "" : "s"} before this should go live.`
+				: "No simulator warnings. This dry run did not send or publish anything.";
+			simulatorSummary.append(title, copy);
+
+			appendSimulatorCard("WordPress Site", simulation.wordpress_site ? [
+				`${simulation.wordpress_site.label} (${simulation.wordpress_site.site_url})`,
+				`REST API: ${simulation.wordpress_site.api_base_url}`,
+				`User: ${simulation.wordpress_site.username}`,
+				`Status: ${simulation.wordpress_site.status}; secret present: ${simulation.wordpress_site.secret_present ? "yes" : "no"}`,
+			] : ["No WordPress site involved."]);
+			appendSimulatorCard("Email Connection", simulation.email_connection ? [
+				`${simulation.email_connection.label} via ${simulation.email_connection.smtp_host}:${simulation.email_connection.smtp_port}`,
+				`From: ${simulation.email_connection.from_name} <${simulation.email_connection.from_address}>`,
+				`SMTP user: ${simulation.email_connection.smtp_username}`,
+				`Status: ${simulation.email_connection.status}; secret present: ${simulation.email_connection.smtp_secret_present ? "yes" : "no"}`,
+			] : ["No email connection involved."]);
+			appendSimulatorCard("Subscribers", [
+				`${simulation.subscribers.sendable_count} active recipient${simulation.subscribers.sendable_count === 1 ? "" : "s"}`,
+				`${simulation.subscribers.suppressed_count} suppressed recipient${simulation.subscribers.suppressed_count === 1 ? "" : "s"}`,
+				...simulation.subscribers.recipients.slice(0, 20).map((recipient) => recipient.name ? `${recipient.name} <${recipient.email}>` : recipient.email),
+				simulation.subscribers.recipients.length > 20 ? `+${simulation.subscribers.recipients.length - 20} more in JSON payload` : "",
+			]);
+			appendSimulatorCard("n8n Callbacks", simulation.n8n_callbacks.map((endpoint) => `${endpoint.method} ${endpoint.url}`));
+			appendSimulatorCard("Would Mark", simulation.would_mark.map((step) => `${step.step}: ${step.status}`));
+			appendSimulatorCard("Warnings", simulation.warnings);
+			simulatorPayload.textContent = JSON.stringify({
+				payloads: simulation.payloads,
+				would_mark: simulation.would_mark,
+				n8n_callbacks: simulation.n8n_callbacks,
+				subscribers: simulation.subscribers,
+			}, null, 2);
+			simulatorLayer.hidden = false;
+		}
+
+		document.querySelectorAll("[data-approved-simulator-close]").forEach((button) => {
+			button.addEventListener("click", closeSimulator);
+		});
+
+		document.addEventListener("keydown", (event) => {
+			if (event.key === "Escape") closeSimulator();
+		});
+
 		document.querySelectorAll("[data-approved-schedule-form]").forEach((form) => {
 			form.addEventListener("submit", async (event) => {
 				event.preventDefault();
@@ -400,9 +509,19 @@ function emptyMessage(): string {
 					button.textContent = "Generating...";
 				}
 				showBusy("Generating image", "Creating and attaching the approved content image.");
+				await window.bdlpNextPaint?.();
 				try {
-					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}/generate-image`, { method: "POST" });
+					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}/generate-image`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ force: true, async: true }),
+					});
 					const result = await readJson(response);
+					if (result.in_progress || result.result?.status === "running" || result.result?.status === "queued") {
+						setMessage(result.result?.message || "Image generation started.");
+						redirectSaved();
+						return;
+					}
 					if (!response.ok || !result.ok) throw new Error(result.message || "Could not generate image.");
 					redirectSaved();
 				} catch (error) {
@@ -412,6 +531,42 @@ function emptyMessage(): string {
 						button.textContent = originalText;
 					}
 					setMessage(error instanceof Error ? error.message : "Could not generate image.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-approved-simulate-publish]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-approved-simulate-publish");
+				if (!id) return;
+				const form = button.closest("[data-approved-schedule-form]");
+				const connectionSelect = form?.querySelector("[data-approved-wordpress-connection]");
+				const connectionId = connectionSelect instanceof HTMLSelectElement ? connectionSelect.value : "";
+				const isRepublish = form?.querySelector("[data-approved-publish-wordpress]")?.getAttribute("data-approved-republish") === "1";
+				const originalText = button.textContent || "Dry Run";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Simulating...";
+				}
+				setMessage("Running publish simulator...");
+				await window.bdlpNextPaint?.();
+				try {
+					const response = await fetch(`/api/publish-simulator/${encodeURIComponent(id)}`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ status: "publish", force: isRepublish, connection_id: connectionId }),
+					});
+					const payload = await readJson(response);
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not simulate publish path.");
+					renderSimulator(payload.simulation);
+					setMessage("Dry run complete. No live publish or send happened.");
+				} catch (error) {
+					setMessage(error instanceof Error ? error.message : "Could not simulate publish path.");
+				} finally {
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
 				}
 			});
 		});
@@ -435,6 +590,7 @@ function emptyMessage(): string {
 					button.textContent = "Publishing...";
 				}
 				showBusy("Publishing to WordPress", "Creating the WordPress post and saving the returned URL.");
+				await window.bdlpNextPaint?.();
 				try {
 					const response = await fetch(`/api/wordpress/blogs/${encodeURIComponent(id)}/publish`, {
 						method: "POST",
@@ -472,6 +628,7 @@ function emptyMessage(): string {
 					button.textContent = "Sending...";
 				}
 				showBusy("Sending newsletter", `Sending to ${recipientCount} active recipient${recipientCount === 1 ? "" : "s"} through SMTP.`);
+				await window.bdlpNextPaint?.();
 				try {
 					const response = await fetch(`/api/newsletters/${encodeURIComponent(id)}/send-production`, { method: "POST" });
 					const payload = await readJson(response);

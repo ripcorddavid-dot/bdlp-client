@@ -24,11 +24,3 @@ test("n8n local runtime responds", { skip: !runIntegration || process.env.BDLP_S
 	const { response } = await fetchJson(`${base}/healthz`);
 	assert.ok(response.status >= 200 && response.status < 500);
 });
-
-test("ComfyUI local runtime responds", { skip: !runIntegration || process.env.BDLP_SKIP_COMFYUI_SMOKE === "true" }, async () => {
-	const base = (process.env.BDLP_INTEGRATION_COMFYUI_URL || "http://127.0.0.1:8188").replace(/\/+$/, "");
-	const { response, body } = await fetchJson(`${base}/system_stats`);
-	assert.equal(response.status, 200);
-	assert.match(body, /system/);
-});
-

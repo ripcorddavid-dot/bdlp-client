@@ -62,8 +62,7 @@ Important variables:
 - `BDLP_EMAIL_FROM_ADDRESS`, `BDLP_SMTP_*`, and `BDLP_IMAP_*`: optional email transport settings consumed by `npm run ops:prepare`.
 - `BDLP_KIMI_API_KEY`: optional Kimi key; local fallback works without it.
 - `BDLP_PUBLIC_ASTRO_URL`: public browser URL for the Astro server, for example `http://10.0.0.6:4321` or your reverse-proxy URL.
-- `BDLP_GENERATE_SOCIAL_IMAGES`: keep `false` until ComfyUI is reachable and image generation has been verified.
-- `BDLP_AI_VIDEO_PAUSED`: keep `true` while video generation is parked for the MVP text/image pass.
+- `BDLP_GENERATE_SOCIAL_IMAGES`: keep `false` until the OpenAI GPT Image key, billing, and a low-cost test render have been verified.
 
 ## Production
 

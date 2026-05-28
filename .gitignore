@@ -1,5 +1,6 @@
 # build output
 dist/
+releases/
 public/uploads/
 /data/
 ai-video-worker/

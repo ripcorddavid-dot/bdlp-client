@@ -1,0 +1,378 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import AnalyticsFeedbackPanel from "../components/AnalyticsFeedbackPanel.astro";
+import { getAutomationRecipeRuns, getAutomationRecipes } from "../server/automation-recipes";
+import { getAiContextReadiness } from "../server/context-readiness";
+import { getAnalyticsRecommendation } from "../server/funnel-builder";
+import { getPersonas } from "../server/persona-db";
+
+const readiness = getAiContextReadiness();
+const recipes = getAutomationRecipes();
+const recentRuns = getAutomationRecipeRuns(8);
+const personas = getPersonas();
+const recommendation = getAnalyticsRecommendation();
+const tomorrow = new Date();
+tomorrow.setDate(tomorrow.getDate() + 1);
+const dateValue = (date: Date) => date.toISOString().slice(0, 10);
+const recipeJson = JSON.stringify(recipes).replace(/</g, "\\u003c");
+const stageLabel = {
+	trigger: "Trigger",
+	strategy: "Strategy",
+	content: "Content",
+	channel: "Channel",
+	handoff: "Handoff",
+	measure: "Measure",
+};
+---
+
+<AppShell
+	active="automation-recipes"
+	eyebrow="Automation Recipes"
+	title="Automation Recipes"
+	intro="Launch prebuilt marketing automation workflows with visible mindmaps and saved outputs."
+>
+	<section class="bdlp-recipes-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">Prebuilt Workflows</p>
+			<h2>Choose a recipe, inspect the flow, then generate the work.</h2>
+			<p class="bdlp-agent-intro">
+				Each recipe maps the automation path before it creates drafts, prompts, schedules, and review items inside BDLP.
+			</p>
+		</div>
+		<div class="bdlp-recipes-kpis">
+			<div>
+				<span>Recipes</span>
+				<strong>{recipes.length}</strong>
+			</div>
+			<div>
+				<span>Recent Runs</span>
+				<strong>{recentRuns.length}</strong>
+			</div>
+			<div class={readiness.ready ? "is-ready" : "is-review"}>
+				<span>Context</span>
+				<strong>{readiness.score}%</strong>
+			</div>
+		</div>
+	</section>
+
+	<AnalyticsFeedbackPanel recommendation={recommendation} />
+
+	<div class="bdlp-recipes-layout">
+		<section class="bdlp-workspace-panel bdlp-recipes-library">
+			<div class="bdlp-section-heading">
+				<h2>Recipe Library</h2>
+				<p>Every card includes a compact mindmap of the automation flow.</p>
+			</div>
+			<div class="bdlp-recipes-grid">
+				{recipes.map((recipe, index) => (
+					<article class:list={["bdlp-recipe-card", { "is-active": index === 0 }]} data-recipe-card={recipe.id}>
+						<div class="bdlp-recipe-card-head">
+							<span>{recipe.kind.replace("_", " ")}</span>
+							<strong>{recipe.title}</strong>
+							<p>{recipe.description}</p>
+						</div>
+						<div class="bdlp-recipe-count-strip">
+							<strong>{recipe.exact_item_count}</strong>
+							<span>review items</span>
+						</div>
+						<div class="bdlp-recipe-mini-map" aria-label={`${recipe.title} mini mindmap`}>
+							{recipe.mindmap.slice(0, 6).map((node) => (
+								<span class={`is-${node.stage}`}>{node.label}</span>
+							))}
+						</div>
+						<ul>
+							{recipe.outputs.slice(0, 4).map((output) => <li>{output}</li>)}
+						</ul>
+						<button type="button" class="button" data-recipe-select={recipe.id}>Use Recipe</button>
+					</article>
+				))}
+			</div>
+		</section>
+
+		<aside class="bdlp-workspace-panel bdlp-recipes-launch">
+			<div class="bdlp-section-heading">
+				<h2>Launch Recipe</h2>
+				<p>Select the workflow, optionally adjust the topic, and save the outputs for review.</p>
+			</div>
+
+			{!readiness.ready && (
+				<div class="bdlp-context-quality-callout needs-work">
+					<strong>AI Context Profile is not ready.</strong>
+					<p>{readiness.message}</p>
+				</div>
+			)}
+
+			<form data-automation-recipe-form data-context-ready={readiness.ready ? "1" : "0"}>
+				<label>
+					<span>Recipe</span>
+					<select name="recipe_id" data-recipe-select-field required>
+						{recipes.map((recipe) => (
+							<option value={recipe.id}>{recipe.title}</option>
+						))}
+					</select>
+				</label>
+				<label>
+					<span>Persona</span>
+					<select name="persona_id">
+						{personas.length === 0 ? (
+							<option value="">Best-fit buyer</option>
+						) : (
+							personas.map((persona) => (
+								<option value={persona.id}>{persona.name} - {persona.role || "Persona"}</option>
+							))
+						)}
+					</select>
+				</label>
+				<label>
+					<span>Topic Override</span>
+					<input type="text" name="topic" data-recipe-topic value={recipes[0]?.default_topic || ""} />
+				</label>
+				<label>
+					<span>Start Date</span>
+					<input type="date" name="start_date" value={dateValue(tomorrow)} required />
+				</label>
+				<label>
+					<span>Initial Status</span>
+					<select name="status">
+						<option value="review" selected>Review</option>
+						<option value="draft">Draft</option>
+					</select>
+				</label>
+				<button type="submit" class="button button-primary" disabled={!readiness.ready}>Run Automation Recipe</button>
+				<p class="bdlp-card-copy" data-recipe-status aria-live="polite"></p>
+			</form>
+			<div class="bdlp-recipe-preflight" data-recipe-preflight>
+				<span>Before run</span>
+				<strong data-recipe-preflight-count>{recipes[0]?.exact_item_count || 0} review items</strong>
+				<p data-recipe-preflight-summary></p>
+				<pre data-recipe-preflight-payload></pre>
+			</div>
+		</aside>
+	</div>
+
+	<section class="bdlp-workspace-panel bdlp-recipe-detail-wrap">
+		<div class="bdlp-section-heading">
+			<h2>Selected Workflow Mindmap</h2>
+			<p>The larger map shows the trigger, strategy, content, channel, handoff, and measurement path.</p>
+		</div>
+		{recipes.map((recipe, index) => (
+			<article class:list={["bdlp-recipe-detail", { "is-active": index === 0 }]} data-recipe-detail={recipe.id} hidden={index !== 0}>
+				<div class="bdlp-recipe-detail-copy">
+							<span>{recipe.duration_days} day flow</span>
+							<strong>{recipe.title}</strong>
+							<p>{recipe.description}</p>
+							<ul>
+								<li>{recipe.exact_item_count} exact review item{recipe.exact_item_count === 1 ? "" : "s"}</li>
+								{recipe.channels.map((channel) => <li>{channel}</li>)}
+							</ul>
+				</div>
+				<div class="bdlp-recipe-mindmap" aria-label={`${recipe.title} mindmap`}>
+					{recipe.mindmap.map((node) => (
+						<div class={`bdlp-recipe-node is-${node.stage}`} data-parent={node.parent || ""}>
+							<span>{stageLabel[node.stage]}</span>
+							<strong>{node.label}</strong>
+						</div>
+					))}
+				</div>
+			</article>
+		))}
+	</section>
+
+	<div class="bdlp-recipes-bottom-grid">
+		<section class="bdlp-workspace-panel bdlp-recipes-output">
+			<div class="bdlp-section-heading">
+				<h2>Run Output</h2>
+				<p data-recipe-output-summary>No automation recipe run in this browser session.</p>
+			</div>
+			<div class="bdlp-recipe-output-list" data-recipe-output-list></div>
+			<div class="bdlp-recipe-output-actions" data-recipe-output-actions hidden>
+				<a class="button button-primary" href="/content-calendar/">Open Review Calendar</a>
+				<button type="button" class="button" data-recipe-run-again hidden>Run Again With Same Settings</button>
+				<a class="button" href="/newsletter-builder/">Newsletter Builder</a>
+				<a class="button" href="/approved-content-calendar/">Approved Queue</a>
+			</div>
+		</section>
+
+		<section class="bdlp-workspace-panel bdlp-recipes-history">
+			<div class="bdlp-section-heading">
+				<h2>Recent Recipe Runs</h2>
+				<p>Saved automation packages remain traceable after generation.</p>
+			</div>
+			<div class="bdlp-recipes-history-grid">
+				{recentRuns.length === 0 ? (
+					<p class="bdlp-empty-copy">No automation recipe runs saved yet.</p>
+				) : (
+					recentRuns.map((run) => (
+						<article>
+							<span>{run.run_type}</span>
+							<strong>{run.recipe_title}</strong>
+							<p>{run.summary}</p>
+							<div class="bdlp-recipe-history-links">
+								{run.generated_items.slice(0, 6).map((item) => (
+									<a href={item.href}>{item.channel}: {item.title}</a>
+								))}
+								{run.generated_items.length > 6 && <span>+{run.generated_items.length - 6} more</span>}
+							</div>
+						</article>
+					))
+				)}
+			</div>
+		</section>
+	</div>
+
+	<script define:vars={{ recipeJson }}>
+		(() => {
+			const recipes = JSON.parse(recipeJson);
+			const form = document.querySelector("[data-automation-recipe-form]");
+			const select = document.querySelector("[data-recipe-select-field]");
+			const topic = document.querySelector("[data-recipe-topic]");
+			const status = document.querySelector("[data-recipe-status]");
+			const summary = document.querySelector("[data-recipe-output-summary]");
+			const list = document.querySelector("[data-recipe-output-list]");
+			const actions = document.querySelector("[data-recipe-output-actions]");
+			const runAgain = document.querySelector("[data-recipe-run-again]");
+			const preflightCount = document.querySelector("[data-recipe-preflight-count]");
+			const preflightSummary = document.querySelector("[data-recipe-preflight-summary]");
+			const preflightPayload = document.querySelector("[data-recipe-preflight-payload]");
+			const cards = Array.from(document.querySelectorAll("[data-recipe-card]"));
+			const details = Array.from(document.querySelectorAll("[data-recipe-detail]"));
+			let lastRunSignature = "";
+			let allowDuplicateRun = false;
+
+			function selectedRecipe(id) {
+				return recipes.find((recipe) => recipe.id === id) || recipes[0];
+			}
+
+			function setActiveRecipe(id, syncTopic = true) {
+				const recipe = selectedRecipe(id);
+				if (!recipe) return;
+				if (select instanceof HTMLSelectElement) select.value = recipe.id;
+				if (syncTopic && topic instanceof HTMLInputElement) topic.value = recipe.default_topic || "";
+				cards.forEach((card) => card.classList.toggle("is-active", card.getAttribute("data-recipe-card") === recipe.id));
+				details.forEach((detail) => {
+					const active = detail.getAttribute("data-recipe-detail") === recipe.id;
+					detail.classList.toggle("is-active", active);
+					detail.toggleAttribute("hidden", !active);
+				});
+				updatePreflight();
+			}
+
+			function payloadFromForm() {
+				if (!(form instanceof HTMLFormElement)) return {};
+				const data = new FormData(form);
+				const recipe = selectedRecipe(String(data.get("recipe_id") || ""));
+				return {
+					recipe_id: data.get("recipe_id"),
+					recipe_title: recipe?.title || "",
+					persona_id: data.get("persona_id"),
+					topic: data.get("topic"),
+					start_date: data.get("start_date"),
+					status: data.get("status"),
+					duration_days: recipe?.duration_days || 0,
+					exact_item_count: recipe?.exact_item_count || 0,
+					channels: recipe?.channels || [],
+					output_counts: recipe?.output_counts || {},
+				};
+			}
+
+			function payloadSignature(payload) {
+				return JSON.stringify({
+					recipe_id: payload.recipe_id,
+					persona_id: payload.persona_id,
+					topic: payload.topic,
+					start_date: payload.start_date,
+					status: payload.status,
+				});
+			}
+
+			function updatePreflight() {
+				const payload = payloadFromForm();
+				if (preflightCount) preflightCount.textContent = `${payload.exact_item_count || 0} review items`;
+				if (preflightSummary) {
+					preflightSummary.textContent = `${payload.recipe_title || "Selected recipe"} will create ${(payload.channels || []).join(", ")} across ${payload.duration_days || 0} days.`;
+				}
+				if (preflightPayload) preflightPayload.textContent = JSON.stringify(payload, null, 2);
+				allowDuplicateRun = false;
+				if (runAgain) runAgain.hidden = true;
+			}
+
+			function renderResult(result) {
+				if (!summary || !list) return;
+				summary.textContent = result.summary || "Automation recipe saved.";
+				list.innerHTML = "";
+				(result.items || []).forEach((item) => {
+					const article = document.createElement("article");
+					article.className = `bdlp-recipe-output-item is-${item.channel}`;
+					const label = document.createElement("span");
+					label.textContent = item.role || item.channel;
+					const title = document.createElement("strong");
+					title.textContent = item.title;
+					const meta = document.createElement("p");
+					meta.textContent = `${item.status} - ${item.scheduled_at || "unscheduled"}`;
+					const link = document.createElement("a");
+					link.href = item.href;
+					link.textContent = "Open item";
+					article.append(label, title, meta, link);
+					list.append(article);
+				});
+				if (actions) actions.hidden = false;
+			}
+
+			document.querySelectorAll("[data-recipe-select]").forEach((button) => {
+				button.addEventListener("click", () => setActiveRecipe(button.getAttribute("data-recipe-select")));
+			});
+
+			select?.addEventListener("change", () => {
+				if (select instanceof HTMLSelectElement) setActiveRecipe(select.value);
+			});
+
+			form?.addEventListener("input", updatePreflight);
+			form?.addEventListener("change", updatePreflight);
+
+			runAgain?.addEventListener("click", () => {
+				allowDuplicateRun = true;
+				if (form instanceof HTMLFormElement) form.requestSubmit();
+			});
+
+			form?.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(form instanceof HTMLFormElement)) return;
+				const submit = form.querySelector("button[type='submit']");
+				const payload = payloadFromForm();
+				const signature = payloadSignature(payload);
+				if (signature === lastRunSignature && !allowDuplicateRun) {
+					if (status) status.textContent = "This exact recipe already ran. Change a field or use Run Again With Same Settings.";
+					if (runAgain) runAgain.hidden = false;
+					return;
+				}
+				payload.allow_duplicate = allowDuplicateRun;
+				if (submit instanceof HTMLButtonElement) submit.disabled = true;
+				if (status) status.textContent = "Running automation recipe...";
+				await window.bdlpNextPaint?.();
+				try {
+					const response = await fetch("/api/automation-recipes/run", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(payload),
+					});
+					const json = await response.json().catch(() => ({}));
+					if (!response.ok || !json.ok) throw new Error(json.message || "Automation recipe could not be run.");
+					renderResult(json.result);
+					lastRunSignature = signature;
+					allowDuplicateRun = false;
+					if (runAgain) runAgain.hidden = false;
+					if (status) status.textContent = json.message || "Automation recipe saved.";
+					window.bdlpToast?.(json.message || "Automation recipe saved.", "success");
+				} catch (error) {
+					const message = error instanceof Error ? error.message : "Automation recipe could not be run.";
+					if (status) status.textContent = message;
+					if (/already saved/i.test(message) && runAgain) runAgain.hidden = false;
+					window.bdlpToast?.(message, "failed");
+				} finally {
+					if (submit instanceof HTMLButtonElement) submit.disabled = form.getAttribute("data-context-ready") !== "1";
+				}
+			});
+			updatePreflight();
+		})();
+	</script>
+</AppShell>

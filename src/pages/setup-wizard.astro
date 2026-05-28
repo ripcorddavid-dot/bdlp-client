@@ -1,0 +1,50 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import { getSetupWizardState } from "../server/setup-wizard";
+
+const state = getSetupWizardState();
+---
+
+<AppShell
+	active="setup-wizard"
+	eyebrow="Resale Setup"
+	title="Setup Wizard"
+	intro="A guided first-run checklist for turning BDLP into a buy, download, run product."
+>
+	<section class="bdlp-setup-hero">
+		<div>
+			<span class="bdlp-kicker">Launch readiness</span>
+			<h2>{state.score}% ready</h2>
+			<p>{state.ready ? "Core setup is complete." : "Finish the required steps before handing this to a customer."}</p>
+		</div>
+		<button type="button" class="button button-primary" data-demo-mode-seed>Seed Demo Mode</button>
+	</section>
+	<p class="bdlp-panel-copy" data-setup-wizard-status aria-live="polite"></p>
+
+	<section class="bdlp-setup-grid">
+		{state.steps.map((step) => (
+			<article class:list={["bdlp-setup-step", `is-${step.status}`]}>
+				<span>{step.status}</span>
+				<h3>{step.label}</h3>
+				<p>{step.detail}</p>
+				<a class="button" href={step.href}>Open</a>
+			</article>
+		))}
+	</section>
+
+	<script>
+		const status = document.querySelector("[data-setup-wizard-status]");
+		document.querySelector("[data-demo-mode-seed]")?.addEventListener("click", async () => {
+			if (status) status.textContent = "Seeding demo mode...";
+			try {
+				const response = await fetch("/api/setup-wizard/demo-mode", { method: "POST" });
+				const payload = await response.json().catch(() => ({}));
+				if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not seed demo mode.");
+				if (status) status.textContent = payload.message || "Demo mode seeded.";
+				window.setTimeout(() => window.location.reload(), 700);
+			} catch (error) {
+				if (status) status.textContent = error instanceof Error ? error.message : "Could not seed demo mode.";
+			}
+		});
+	</script>
+</AppShell>

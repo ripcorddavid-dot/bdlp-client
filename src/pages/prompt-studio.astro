@@ -1,0 +1,352 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import { buildKimiPromptPreview } from "../server/kimi-db";
+import { getPromptStudioEntries, getPromptVersions, type PromptStudioEntry } from "../server/prompt-studio-db";
+
+const entries = getPromptStudioEntries();
+const kimiPreviews = new Map([
+	["kimi.system", buildKimiPromptPreview({ kind: "calendar_batch" })],
+	["kimi.calendar_batch", buildKimiPromptPreview({ kind: "calendar_batch" })],
+	["kimi.campaign_brief", buildKimiPromptPreview({ kind: "campaign_brief" })],
+	["kimi.newsletter_improvement", buildKimiPromptPreview({ kind: "newsletter_improvement" })],
+	["kimi.persona_refinement", buildKimiPromptPreview({ kind: "persona_refinement" })],
+	["kimi.research_summary", buildKimiPromptPreview({ kind: "research_summary" })],
+	["kimi.chat", buildKimiPromptPreview({ kind: "chat" })],
+]);
+
+const localRulePreviews: Record<string, string> = {
+	"campaign_builder.local": [
+		"Campaign Builder creates a campaign package from goal, offer, persona, topic, channels, date range, and CTA.",
+		"It writes blog HTML, newsletter HTML, LinkedIn/X/Threads post copy, image prompts, schedule records, and source references.",
+		"It uses Business Context, latest research, persona labels, and source reference utilities. This path is deterministic local generation, not a live model call.",
+	].join("\n\n"),
+	"funnel_builder.local": [
+		"Lead Funnel Builder creates a landing page idea, lead magnet title, signup CTA, welcome email, follow-up email, blog promo, and social promo posts.",
+		"It stores generated funnel work and analytics fields for views, clicks, opens, replies, conversions, and source URLs.",
+		"This path is deterministic local generation, not a live model call.",
+	].join("\n\n"),
+	"repurposing.local": [
+		"Repurposing Engine turns one blog/news source into newsletter copy, 5 LinkedIn angles, 5 X posts, a Threads thread, image prompt set, and FAQ/snippet HTML.",
+		"It preserves source lineage and saves every generated item into the work library/review flow.",
+		"This path is deterministic local generation, not a live model call.",
+	].join("\n\n"),
+	"marketing_image.prompt_agent": [
+		"Image Prompt Agent builds a GPT Image-ready prompt from the approved content item, business profile, website context, research, personas, and source references.",
+		"It includes brand name, colours, audience, platform, image type, style, no-text constraints, size, quality, negative prompt, and source grounding.",
+		"This is scaffolded for GPT Image and currently previews payloads without live API calls.",
+	].join("\n\n"),
+	"marketing_image.editing_agent": [
+		"Image Editing Agent plans a second pass after generation: brand-fit cleanup, realistic hands/faces, no readable text, no fake logos, platform crop, and review readiness.",
+		"This is scaffolded for GPT Image edits and currently previews payloads without live API calls.",
+	].join("\n\n"),
+};
+
+function promptBase(entry: PromptStudioEntry): string {
+	const preview = kimiPreviews.get(entry.id);
+	if (entry.id === "kimi.system") return preview?.system_base || "";
+	if (preview) return preview.user_base;
+	return localRulePreviews[entry.id] || entry.description;
+}
+
+function promptEffective(entry: PromptStudioEntry): string {
+	const preview = kimiPreviews.get(entry.id);
+	if (entry.id === "kimi.system") return preview?.system_effective || promptBase(entry);
+	if (preview) return preview.user_effective;
+	return entry.override?.enabled && entry.override.override_text.trim()
+		? entry.override.mode === "replace"
+			? entry.override.override_text
+			: `${promptBase(entry)}\n\nOPERATOR PROMPT OVERRIDE:\n${entry.override.override_text}`
+		: promptBase(entry);
+}
+
+const grouped = entries.reduce<Record<string, PromptStudioEntry[]>>((groups, entry) => {
+	groups[entry.area] = groups[entry.area] || [];
+	groups[entry.area].push(entry);
+	return groups;
+}, {});
+
+function promptVersions(id: string) {
+	return getPromptVersions(id, 8);
+}
+---
+
+<AppShell
+	active="prompt-studio"
+	eyebrow="AI Prompt Control"
+	title="Prompt Studio"
+	intro="Inspect the actual prompts and generation rules BDLP uses, then add precise operator overrides without editing source code."
+>
+	<section class="bdlp-prompt-studio-toolbar">
+		<div>
+			<strong>Prompt override model</strong>
+			<p>Append mode adds your instruction to the end of the generated prompt. Replace mode uses your override as the full prompt for that item.</p>
+		</div>
+		<a class="button" href="/prompt-audit-report/">Open Audit Report</a>
+		<p data-prompt-studio-status aria-live="polite"></p>
+	</section>
+
+	{Object.entries(grouped).map(([group, groupEntries]) => (
+		<section class="bdlp-prompt-studio-section">
+			<div class="bdlp-section-heading">
+				<div>
+					<span class="bdlp-kicker">{group}</span>
+					<h2>{group === "Live AI" ? "Prompts Sent To The Model" : group === "Local Generator" ? "Local Content Generation Rules" : "Image Prompting Agents"}</h2>
+				</div>
+			</div>
+			<div class="bdlp-prompt-studio-grid">
+				{groupEntries.map((entry) => {
+					const base = promptBase(entry);
+					const effective = promptEffective(entry);
+					const override = entry.override;
+					return (
+						<article class="bdlp-prompt-card" data-prompt-card={entry.id}>
+							<header class="bdlp-prompt-card-head">
+								<div>
+									<span class:list={["bdlp-chip", `is-${entry.status}`]}>{entry.status}</span>
+									<h3>{entry.label}</h3>
+									<p>{entry.description}</p>
+								</div>
+								<span class="bdlp-prompt-source-chip">{entry.source_file}</span>
+							</header>
+							<div class="bdlp-prompt-meta">
+								<span>{entry.id}</span>
+								<span>{entry.source_file}</span>
+								<span>{entry.variables.length} variable{entry.variables.length === 1 ? "" : "s"}</span>
+							</div>
+							<details class="bdlp-prompt-details">
+								<summary>Variables used</summary>
+								<ul>
+									{entry.variables.map((variable) => <li>{variable}</li>)}
+								</ul>
+							</details>
+							<label class="bdlp-prompt-field">
+								<span>Base prompt currently generated by BDLP</span>
+								<textarea readonly rows="12" data-prompt-base={entry.id}>{base}</textarea>
+							</label>
+							<label class="bdlp-prompt-field">
+								<span>Effective prompt after saved override</span>
+								<textarea readonly rows="12">{effective}</textarea>
+							</label>
+							<form class="bdlp-prompt-override-form" data-prompt-override-form={entry.id}>
+								<input type="hidden" name="prompt_id" value={entry.id} />
+								<div class="bdlp-prompt-controls">
+									<label>
+										<span>Mode</span>
+										<select name="mode">
+											<option value="append" selected={(override?.mode || "append") === "append"}>Append instruction</option>
+											<option value="replace" selected={override?.mode === "replace"}>Replace full prompt</option>
+										</select>
+									</label>
+									<label class="bdlp-prompt-toggle">
+										<input type="checkbox" name="enabled" value="true" checked={override?.enabled !== false} />
+										<span>Enabled</span>
+									</label>
+								</div>
+								<label class="bdlp-prompt-field">
+									<span>Editable operator override</span>
+									<textarea rows="8" name="override_text" data-prompt-override-text>{override?.override_text || ""}</textarea>
+								</label>
+								<label class="bdlp-prompt-field">
+									<span>Version note</span>
+									<input name="note" value="" placeholder="What changed in this prompt?" />
+								</label>
+								<div class="bdlp-prompt-actions">
+									<button type="button" class="button" data-prompt-copy-base={entry.id}>Copy Base Into Override</button>
+									<button type="button" class="button" data-prompt-test={entry.id}>Test This Prompt</button>
+									<button type="button" class="button" data-prompt-reset={entry.id}>Reset</button>
+									<button type="submit" class="button button-primary">Save Override</button>
+								</div>
+								{override?.updated_at && <p class="bdlp-empty-copy">Last updated: {override.updated_at}</p>}
+							</form>
+							<div class="bdlp-prompt-sandbox" data-prompt-sandbox={entry.id} hidden></div>
+							<details class="bdlp-prompt-history">
+								<summary>Version history</summary>
+								{promptVersions(entry.id).length ? (
+									<div class="bdlp-prompt-history-list">
+										{promptVersions(entry.id).map((version) => (
+											<article>
+												<div>
+													<strong>Version {version.version_number}</strong>
+													<span>{version.mode} / {version.enabled ? "enabled" : "disabled"}</span>
+													<small>{version.created_at}</small>
+												</div>
+												<p>{version.note || "No version note saved."}</p>
+												<pre>{version.override_text || "Empty override."}</pre>
+												<button type="button" class="button" data-prompt-restore={version.id}>Restore Version</button>
+											</article>
+										))}
+									</div>
+								) : (
+									<p class="bdlp-empty-copy">No saved versions yet.</p>
+								)}
+							</details>
+						</article>
+					);
+				})}
+			</div>
+		</section>
+	))}
+
+	<script>
+		const status = document.querySelector("[data-prompt-studio-status]");
+
+		function setPromptStatus(message) {
+			if (status) status.textContent = message;
+		}
+
+		document.querySelectorAll("[data-prompt-copy-base]").forEach((button) => {
+			button.addEventListener("click", () => {
+				const id = button.getAttribute("data-prompt-copy-base");
+				const card = id ? document.querySelector(`[data-prompt-card="${CSS.escape(id)}"]`) : null;
+				const base = card?.querySelector("[data-prompt-base]");
+				const target = card?.querySelector("[data-prompt-override-text]");
+				if (base instanceof HTMLTextAreaElement && target instanceof HTMLTextAreaElement) {
+					target.value = base.value;
+					setPromptStatus("Base prompt copied into the editable override. Choose Replace mode if you want it to become the full prompt.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-prompt-override-form]").forEach((form) => {
+			form.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(form instanceof HTMLFormElement)) return;
+				const data = new FormData(form);
+				const button = form.querySelector("button[type='submit']");
+				if (button instanceof HTMLButtonElement) button.disabled = true;
+				setPromptStatus("Saving prompt override...");
+				try {
+					const response = await fetch("/api/prompt-studio/overrides", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							action: "save",
+							prompt_id: data.get("prompt_id"),
+							mode: data.get("mode"),
+							enabled: data.get("enabled") === "true",
+							override_text: data.get("override_text"),
+							note: data.get("note"),
+						}),
+					});
+					const payload = await response.json().catch(() => ({}));
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not save prompt override.");
+					setPromptStatus(payload.message || "Prompt override saved.");
+					window.setTimeout(() => window.location.reload(), 450);
+				} catch (error) {
+					setPromptStatus(error instanceof Error ? error.message : "Could not save prompt override.");
+					if (button instanceof HTMLButtonElement) button.disabled = false;
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-prompt-reset]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-prompt-reset");
+				if (!id) return;
+				setPromptStatus("Resetting prompt override...");
+				try {
+					const response = await fetch("/api/prompt-studio/overrides", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ action: "reset", prompt_id: id }),
+					});
+					const payload = await response.json().catch(() => ({}));
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not reset prompt override.");
+					setPromptStatus(payload.message || "Prompt override reset.");
+					window.setTimeout(() => window.location.reload(), 450);
+				} catch (error) {
+					setPromptStatus(error instanceof Error ? error.message : "Could not reset prompt override.");
+				}
+			});
+		});
+
+		function renderPromptSandbox(target, result) {
+			if (!target) return;
+			const score = result.score || {};
+			target.innerHTML = "";
+			const heading = document.createElement("h4");
+			heading.textContent = `Sandbox preview: ${result.sample_channel}`;
+			const scores = document.createElement("div");
+			scores.className = "bdlp-prompt-score-grid";
+			[
+				["Overall", score.overall],
+				["Brand voice", score.brand_voice],
+				["Usefulness", score.usefulness],
+				["Source grounding", score.source_grounding],
+				["CTA clarity", score.cta_clarity],
+				["Low filler risk", score.ai_filler_risk],
+			].forEach(([label, value]) => {
+				const item = document.createElement("span");
+				item.textContent = `${label}: ${value}/100`;
+				scores.appendChild(item);
+			});
+			const diff = document.createElement("ul");
+			(result.diff_summary || []).forEach((line) => {
+				const item = document.createElement("li");
+				item.textContent = line;
+				diff.appendChild(item);
+			});
+			const output = document.createElement("pre");
+			output.textContent = result.preview_output || "";
+			const notes = document.createElement("p");
+			notes.textContent = (score.notes || []).join(" ");
+			target.append(heading, scores, diff, output, notes);
+			target.removeAttribute("hidden");
+		}
+
+		document.querySelectorAll("[data-prompt-test]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const id = button.getAttribute("data-prompt-test");
+				const card = id ? document.querySelector(`[data-prompt-card="${CSS.escape(id)}"]`) : null;
+				const form = id ? document.querySelector(`[data-prompt-override-form="${CSS.escape(id)}"]`) : null;
+				const base = card?.querySelector("[data-prompt-base]");
+				const sandbox = card?.querySelector("[data-prompt-sandbox]");
+				if (!(form instanceof HTMLFormElement) || !(base instanceof HTMLTextAreaElement)) return;
+				const data = new FormData(form);
+				setPromptStatus("Testing prompt in sandbox...");
+				await window.bdlpNextPaint?.();
+				try {
+					const response = await fetch("/api/prompt-studio/test", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							prompt_id: id,
+							base_prompt: base.value,
+							mode: data.get("mode"),
+							enabled: data.get("enabled") === "true",
+							override_text: data.get("override_text"),
+							sample_channel: "linkedin",
+						}),
+					});
+					const payload = await response.json().catch(() => ({}));
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not test prompt.");
+					renderPromptSandbox(sandbox, payload.result);
+					setPromptStatus("Sandbox preview complete. Nothing was saved to the calendar.");
+				} catch (error) {
+					setPromptStatus(error instanceof Error ? error.message : "Could not test prompt.");
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-prompt-restore]").forEach((button) => {
+			button.addEventListener("click", async () => {
+				const versionId = button.getAttribute("data-prompt-restore");
+				if (!versionId) return;
+				setPromptStatus("Restoring prompt version...");
+				try {
+					const response = await fetch("/api/prompt-studio/versions", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ version_id: versionId }),
+					});
+					const payload = await response.json().catch(() => ({}));
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not restore prompt version.");
+					setPromptStatus(payload.message || "Prompt version restored.");
+					window.setTimeout(() => window.location.reload(), 450);
+				} catch (error) {
+					setPromptStatus(error instanceof Error ? error.message : "Could not restore prompt version.");
+				}
+			});
+		});
+	</script>
+</AppShell>

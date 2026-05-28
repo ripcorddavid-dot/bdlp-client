@@ -1,0 +1,225 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import { getAiContextReadiness } from "../server/context-readiness";
+import { getBusinessProfile } from "../server/business-profile-db";
+import { getPersonas } from "../server/persona-db";
+import { prepareCalendarContext } from "../server/content-calendar-db";
+
+const readiness = getAiContextReadiness();
+const profile = getBusinessProfile();
+const personas = getPersonas();
+const calendar = prepareCalendarContext();
+const tomorrow = new Date();
+tomorrow.setDate(tomorrow.getDate() + 1);
+const endDate = new Date(tomorrow);
+endDate.setDate(endDate.getDate() + 14);
+const dateValue = (date: Date) => date.toISOString().slice(0, 10);
+const channelOptions = [
+	{ value: "blog", label: "Blog" },
+	{ value: "newsletter", label: "Newsletter" },
+	{ value: "linkedin", label: "LinkedIn" },
+	{ value: "x", label: "X" },
+	{ value: "threads", label: "Threads" },
+];
+---
+
+<AppShell
+	active="campaign-builder"
+	eyebrow="Campaign Builder"
+	title="Campaign Builder"
+	intro="Create one connected campaign package across blog, newsletter, and social channels."
+>
+	<section class="bdlp-campaign-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">Package Generator</p>
+			<h2>Turn one offer into a scheduled content set.</h2>
+			<p class="bdlp-agent-intro">
+				The saved campaign items land in Review Calendar with source references, image prompts, campaign labels, and channel-specific schedules.
+			</p>
+		</div>
+		<div class="bdlp-campaign-kpis">
+			<div class={readiness.ready ? "is-ready" : "is-review"}>
+				<span>Context</span>
+				<strong>{readiness.score}%</strong>
+			</div>
+			<div class={calendar.counts.review > 0 ? "is-review" : "is-ready"}>
+				<span>Review</span>
+				<strong>{calendar.counts.review}</strong>
+			</div>
+			<div class={calendar.counts.approved > 0 ? "is-ready" : "is-review"}>
+				<span>Approved</span>
+				<strong>{calendar.counts.approved}</strong>
+			</div>
+		</div>
+	</section>
+
+	<div class="bdlp-campaign-builder-grid">
+		<form class="bdlp-workspace-panel bdlp-campaign-form" data-campaign-form data-context-ready={readiness.ready ? "1" : "0"}>
+			<div class="bdlp-section-heading">
+				<h2>Create Campaign</h2>
+				<p>Goal, offer, persona, topic, channels, date range, and CTA.</p>
+			</div>
+
+			{!readiness.ready && (
+				<div class="bdlp-context-quality-callout needs-work">
+					<strong>AI Context Profile is not ready.</strong>
+					<p>{readiness.message}</p>
+				</div>
+			)}
+
+			<div class="bdlp-campaign-field-grid">
+				<label>
+					<span>Goal</span>
+					<textarea name="goal" rows="3" required>{profile.business_goals.split(/\r?\n/)[0] || "Generate better-fit marketing conversations."}</textarea>
+				</label>
+				<label>
+					<span>Offer</span>
+					<textarea name="offer" rows="3" required>{profile.offer_summary}</textarea>
+				</label>
+				<label>
+					<span>Persona</span>
+					<select name="persona_id">
+						{personas.length === 0 ? (
+							<option value="">Best-fit buyer</option>
+						) : (
+							personas.map((persona) => (
+								<option value={persona.id}>{persona.name} - {persona.role || "Persona"}</option>
+							))
+						)}
+					</select>
+				</label>
+				<label>
+					<span>Topic</span>
+					<input type="text" name="topic" value="AI marketing automation" required />
+				</label>
+				<label>
+					<span>Start Date</span>
+					<input type="date" name="start_date" value={dateValue(tomorrow)} required />
+				</label>
+				<label>
+					<span>End Date</span>
+					<input type="date" name="end_date" value={dateValue(endDate)} required />
+				</label>
+				<label class="bdlp-campaign-field-wide">
+					<span>CTA</span>
+					<input type="text" name="cta" value="Book a short review" required />
+				</label>
+			</div>
+
+			<fieldset class="bdlp-campaign-channel-picker">
+				<legend>Channels</legend>
+				<div>
+					{channelOptions.map((channel) => (
+						<label>
+							<input type="checkbox" name="channels" value={channel.value} checked />
+							<span>{channel.label}</span>
+						</label>
+					))}
+				</div>
+			</fieldset>
+
+			<div class="bdlp-campaign-actions">
+				<button type="submit" class="button button-primary" disabled={!readiness.ready}>Generate Campaign Package</button>
+				<a class="button" href="/content-calendar/">Review Calendar</a>
+			</div>
+			<p class="bdlp-card-copy" data-campaign-status aria-live="polite"></p>
+		</form>
+
+		<aside class="bdlp-workspace-panel bdlp-campaign-output">
+			<div class="bdlp-section-heading">
+				<h2>Package Output</h2>
+				<p data-campaign-output-summary>No campaign package generated in this browser session.</p>
+			</div>
+			<div class="bdlp-campaign-output-list" data-campaign-output-list></div>
+			<div class="bdlp-campaign-output-actions" data-campaign-output-actions hidden>
+				<a class="button button-primary" href="/content-calendar/">Open Review Calendar</a>
+				<a class="button" href="/approved-content-calendar/">Approved Queue</a>
+			</div>
+		</aside>
+	</div>
+
+	<script is:inline>
+		(() => {
+			const form = document.querySelector("[data-campaign-form]");
+			const status = document.querySelector("[data-campaign-status]");
+			const summary = document.querySelector("[data-campaign-output-summary]");
+			const list = document.querySelector("[data-campaign-output-list]");
+			const actions = document.querySelector("[data-campaign-output-actions]");
+
+			function setStatus(message) {
+				if (status) status.textContent = message || "";
+			}
+
+			function itemHref(item) {
+				if (item.channel === "newsletter") return `/newsletter-builder/?draft=${encodeURIComponent(item.id)}`;
+				return `/content-calendar/?item=${encodeURIComponent(item.id)}`;
+			}
+
+			function renderResult(result) {
+				if (!summary || !list) return;
+				summary.textContent = result.summary || "Campaign package saved.";
+				list.innerHTML = "";
+				(result.items || []).forEach((item) => {
+					const article = document.createElement("article");
+					article.className = `bdlp-campaign-output-item is-${item.channel}`;
+					const top = document.createElement("div");
+					const mark = document.createElement("span");
+					mark.textContent = item.channel;
+					const title = document.createElement("strong");
+					title.textContent = item.title;
+					top.append(mark, title);
+					const meta = document.createElement("p");
+					meta.textContent = `${item.status} - ${item.scheduled_at || "unscheduled"}`;
+					const prompt = document.createElement("small");
+					prompt.textContent = item.image_prompt || "No image prompt saved.";
+					const link = document.createElement("a");
+					link.href = itemHref(item);
+					link.textContent = "Open item";
+					article.append(top, meta, prompt, link);
+					list.append(article);
+				});
+				if (actions) actions.hidden = false;
+			}
+
+			form?.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(form instanceof HTMLFormElement)) return;
+				const submit = form.querySelector("button[type='submit']");
+				const data = new FormData(form);
+				const payload = {
+					goal: data.get("goal"),
+					offer: data.get("offer"),
+					persona_id: data.get("persona_id"),
+					topic: data.get("topic"),
+					start_date: data.get("start_date"),
+					end_date: data.get("end_date"),
+					cta: data.get("cta"),
+					channels: data.getAll("channels"),
+					status: "review",
+				};
+
+				if (submit instanceof HTMLButtonElement) submit.disabled = true;
+				setStatus("Generating campaign package...");
+				await window.bdlpNextPaint?.();
+				try {
+					const response = await fetch("/api/campaigns/generate", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(payload),
+					});
+					const json = await response.json().catch(() => ({}));
+					if (!response.ok || !json.ok) throw new Error(json.message || "Campaign package could not be generated.");
+					renderResult(json.result);
+					setStatus(json.message || "Campaign package saved.");
+					window.bdlpToast?.(json.message || "Campaign package saved.", "success");
+				} catch (error) {
+					const message = error instanceof Error ? error.message : "Campaign package could not be generated.";
+					setStatus(message);
+					window.bdlpToast?.(message, "failed");
+				} finally {
+					if (submit instanceof HTMLButtonElement) submit.disabled = form.getAttribute("data-context-ready") !== "1";
+				}
+			});
+		})();
+	</script>
+</AppShell>

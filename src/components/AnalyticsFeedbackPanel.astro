@@ -1,0 +1,35 @@
+---
+import type { AnalyticsRecommendation } from "../server/funnel-builder";
+
+type Props = {
+	recommendation: AnalyticsRecommendation;
+};
+
+const { recommendation } = Astro.props;
+const bestSource = recommendation.best_source_url || "Not enough source data yet";
+const repurposeHref = recommendation.content_to_repurpose_next_id
+	? `/content-calendar/?item=${encodeURIComponent(recommendation.content_to_repurpose_next_id)}`
+	: "";
+---
+
+<section class="bdlp-analytics-feedback-panel" data-analytics-feedback-panel>
+	<div>
+		<span>Analytics Feedback Loop</span>
+		<strong>{recommendation.headline}</strong>
+		<p>{recommendation.reason}</p>
+	</div>
+	<ul>
+		<li><b>Best performing channel:</b> {recommendation.best_performing_channel}</li>
+		<li><b>Best source URL:</b> {bestSource}</li>
+		<li><b>Next thing to create:</b> {recommendation.next_thing_to_create}</li>
+		<li><b>Underperforming CTA:</b> {recommendation.underperforming_cta}</li>
+		<li>
+			<b>Content to repurpose next:</b>{" "}
+			{repurposeHref ? (
+				<a href={repurposeHref} data-analytics-repurpose-link>{recommendation.content_to_repurpose_next}</a>
+			) : (
+				recommendation.content_to_repurpose_next
+			)}
+		</li>
+	</ul>
+</section>

@@ -475,12 +475,13 @@ const applySuggestions = latest
 			event.preventDefault();
 			if (!(form instanceof HTMLFormElement)) return;
 			const data = new FormData(form);
-			if (status) status.textContent = "Website is being scraped for context, please wait.";
+			if (status) status.textContent = "Starting website scan in the background. This page will stay responsive.";
 			if (submit instanceof HTMLButtonElement) {
 				submit.disabled = true;
-				submit.textContent = "Scanning website...";
+				submit.textContent = "Starting scan...";
 			}
 			showScanModal();
+			await window.bdlpNextPaint?.();
 
 			try {
 				const response = await fetch("/api/website-context/scrape", {
@@ -488,13 +489,15 @@ const applySuggestions = latest
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
 						domain: data.get("domain"),
+						async: true,
+						summary: true,
 					}),
 				});
 				const payload = await response.json();
 				if (!response.ok || !payload.ok) {
 					throw new Error(payload.scan?.error || payload.message || "Website context scan failed.");
 				}
-				window.bdlpNavigateStable("/persona-builder/website-context/?scraped=1");
+				window.bdlpNavigateStable(`/persona-builder/website-context/?scan_started=1&scan=${encodeURIComponent(payload.scan?.id || "")}`);
 			} catch (error) {
 				hideScanModal();
 				if (status) status.textContent = error instanceof Error ? error.message : "Website context scan failed.";

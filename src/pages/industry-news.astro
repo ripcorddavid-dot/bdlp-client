@@ -333,13 +333,14 @@ function sectionItems(id: string): string[] {
 			event.preventDefault();
 			const scanButton = scanForm.querySelector("button[type='submit']");
 			if (scanButton instanceof HTMLButtonElement) scanButton.disabled = true;
-			if (scanStatus) scanStatus.textContent = "Running news scan. Please do not click away while this is running.";
+			if (scanStatus) scanStatus.textContent = "Running news scan...";
 			showNewsModal();
+			await window.bdlpNextPaint?.();
 			try {
 				const response = await fetch("/api/news-scan/run", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: "{}",
+					body: JSON.stringify({ async: true }),
 				});
 				const payload = await response.json();
 				if (!response.ok || !payload.ok) throw new Error(payload.run?.message || payload.message || "News scan failed.");

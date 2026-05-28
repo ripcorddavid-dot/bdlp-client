@@ -880,6 +880,11 @@ function updateScan(id: string, values: Partial<WebsiteContextScan>): WebsiteCon
 	return scan;
 }
 
+export function createWebsiteContextScan(input: WebsiteContextInput): WebsiteContextScan {
+	const startUrl = normalizeStartUrl(input.domain);
+	return createScan(startUrl);
+}
+
 async function crawlWebsite(startUrl: URL): Promise<{ pages: FetchedPage[]; priorityLinks: LinkTarget[] }> {
 	const home = await fetchHtmlPage(startUrl);
 	const rootUrl = new URL(home.url);
@@ -946,9 +951,10 @@ async function crawlWebsite(startUrl: URL): Promise<{ pages: FetchedPage[]; prio
 	return { pages, priorityLinks };
 }
 
-export async function runWebsiteContextScan(input: WebsiteContextInput): Promise<WebsiteContextScan> {
-	const startUrl = normalizeStartUrl(input.domain);
-	const scan = createScan(startUrl);
+export async function runWebsiteContextScanById(id: string): Promise<WebsiteContextScan> {
+	const scan = getWebsiteContextScan(id);
+	if (!scan) throw new Error("Website context scan was not found.");
+	const startUrl = new URL(scan.start_url);
 
 	try {
 		const { pages, priorityLinks } = await crawlWebsite(startUrl);
@@ -984,4 +990,9 @@ export async function runWebsiteContextScan(input: WebsiteContextInput): Promise
 			completed_at: nowSql(),
 		});
 	}
+}
+
+export async function runWebsiteContextScan(input: WebsiteContextInput): Promise<WebsiteContextScan> {
+	const scan = createWebsiteContextScan(input);
+	return runWebsiteContextScanById(scan.id);
 }

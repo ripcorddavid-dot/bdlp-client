@@ -1,0 +1,358 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import { getAiContextReadiness } from "../server/context-readiness";
+import { getBusinessProfile } from "../server/business-profile-db";
+import { getPersonas } from "../server/persona-db";
+import { getFunnelDashboardData } from "../server/funnel-builder";
+
+const readiness = getAiContextReadiness();
+const profile = getBusinessProfile();
+const personas = getPersonas();
+const dashboard = getFunnelDashboardData();
+const tomorrow = new Date();
+tomorrow.setDate(tomorrow.getDate() + 1);
+const dateValue = (date: Date) => date.toISOString().slice(0, 10);
+const firstLine = (value: string, fallback: string) => value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean)[0] || fallback;
+const recommendation = dashboard.recommendation;
+---
+
+<AppShell
+	active="lead-funnel-builder"
+	eyebrow="Lead Generation"
+	title="Lead Magnet + Funnel Builder"
+	intro="Create lead magnets, signup email sequences, promo content, and a feedback loop that tells BDLP what to make next."
+>
+	<section class="bdlp-funnel-hero">
+		<div>
+			<p class="bdlp-agent-eyebrow">Lead Generation Automation</p>
+			<h2>Turn content automation into a measurable funnel.</h2>
+			<p class="bdlp-agent-intro">
+				Generate the landing page idea, lead magnet, signup CTA, welcome email, follow-up email, blog promo, social promos, source notes, and image prompts as one package.
+			</p>
+		</div>
+		<div class="bdlp-funnel-kpis">
+			<div>
+				<span>Funnels</span>
+				<strong>{dashboard.funnels.length}</strong>
+			</div>
+			<div>
+				<span>Conversions</span>
+				<strong>{recommendation.totals.conversions}</strong>
+			</div>
+			<div>
+				<span>Rate</span>
+				<strong>{recommendation.totals.conversion_rate}%</strong>
+			</div>
+		</div>
+	</section>
+
+	<div class="bdlp-funnel-layout">
+		<form class="bdlp-workspace-panel bdlp-funnel-form" data-funnel-form data-context-ready={readiness.ready ? "1" : "0"}>
+			<div class="bdlp-section-heading">
+				<h2>Create Funnel</h2>
+				<p>Landing page idea, lead magnet, signup CTA, welcome email, follow-up email, blog/social promos.</p>
+			</div>
+
+			{!readiness.ready && (
+				<div class="bdlp-context-quality-callout needs-work">
+					<strong>AI Context Profile is not ready.</strong>
+					<p>{readiness.message}</p>
+				</div>
+			)}
+
+			<div class="bdlp-funnel-field-grid">
+				<label class="bdlp-funnel-field-wide">
+					<span>Landing Page Idea</span>
+					<textarea name="landing_page_idea" rows="3" required>A practical page that offers a short readiness checklist for teams exploring AI marketing automation.</textarea>
+				</label>
+				<label>
+					<span>Lead Magnet Title</span>
+					<input type="text" name="lead_magnet_title" value="AI Marketing Automation Readiness Checklist" required />
+				</label>
+				<label>
+					<span>Email Signup CTA</span>
+					<input type="text" name="email_signup_cta" value="Get the checklist" required />
+				</label>
+				<label>
+					<span>Persona</span>
+					<select name="persona_id">
+						{personas.length === 0 ? (
+							<option value="">Best-fit buyer</option>
+						) : (
+							personas.map((persona) => (
+								<option value={persona.id}>{persona.name} - {persona.role || "Persona"}</option>
+							))
+						)}
+					</select>
+				</label>
+				<label>
+					<span>Topic</span>
+					<input type="text" name="topic" value="lead generation automation" required />
+				</label>
+				<label class="bdlp-funnel-field-wide">
+					<span>Offer</span>
+					<textarea name="offer" rows="3" required>{firstLine(profile.offer_summary, "A practical offer that turns content automation into better-fit lead generation.")}</textarea>
+				</label>
+				<label>
+					<span>Start Date</span>
+					<input type="date" name="start_date" value={dateValue(tomorrow)} required />
+				</label>
+				<label>
+					<span>Initial Status</span>
+					<select name="status">
+						<option value="review" selected>Review</option>
+						<option value="draft">Draft</option>
+					</select>
+				</label>
+			</div>
+
+			<div class="bdlp-funnel-actions">
+				<button type="submit" class="button button-primary" disabled={!readiness.ready}>Generate Funnel Package</button>
+				<a class="button" href="/content-calendar/">Review Calendar</a>
+			</div>
+			<p class="bdlp-card-copy" data-funnel-status aria-live="polite"></p>
+		</form>
+
+		<aside class="bdlp-workspace-panel bdlp-funnel-output">
+			<div class="bdlp-section-heading">
+				<h2>Generated Package</h2>
+				<p data-funnel-output-summary>No lead funnel generated in this browser session.</p>
+			</div>
+			<div class="bdlp-funnel-output-list" data-funnel-output-list></div>
+			<div class="bdlp-funnel-output-actions" data-funnel-output-actions hidden>
+				<a class="button button-primary" href="/content-calendar/">Open Review Calendar</a>
+				<a class="button" href="/approved-content-calendar/">Approved Queue</a>
+			</div>
+		</aside>
+	</div>
+
+	<section class="bdlp-workspace-panel bdlp-funnel-feedback">
+		<div class="bdlp-section-heading">
+			<h2>Analytics Feedback Loop</h2>
+			<p>Record manual or connector-sourced performance: views, clicks, email opens, replies, conversions, and source URL.</p>
+		</div>
+		<div class="bdlp-funnel-feedback-grid">
+			<form class="bdlp-funnel-analytics-form" data-funnel-analytics-form>
+				<label>
+					<span>Funnel</span>
+					<select name="funnel_id">
+						<option value="">Unassigned</option>
+						{dashboard.funnels.map((funnel) => (
+							<option value={funnel.id}>{funnel.title}</option>
+						))}
+					</select>
+				</label>
+				<label>
+					<span>Content Item</span>
+					<select name="content_item_id">
+						<option value="">Manual / external asset</option>
+						{dashboard.calendar_items.map((item) => (
+							<option value={item.id} data-channel={item.channel}>{item.channel} - {item.title}</option>
+						))}
+					</select>
+				</label>
+				<label>
+					<span>Channel</span>
+					<select name="channel">
+						<option value="landing_page">Landing Page</option>
+						<option value="lead_magnet">Lead Magnet</option>
+						<option value="blog">Blog</option>
+						<option value="newsletter">Newsletter</option>
+						<option value="linkedin">LinkedIn</option>
+						<option value="x">X</option>
+						<option value="threads">Threads</option>
+					</select>
+				</label>
+				<label>
+					<span>Source URL</span>
+					<input type="url" name="source_url" placeholder="https://..." />
+				</label>
+				<label>
+					<span>Source Label</span>
+					<input type="text" name="source_label" placeholder="LinkedIn post, newsletter, landing page" />
+				</label>
+				<label>
+					<span>Recorded At</span>
+					<input type="date" name="recorded_at" value={new Date().toISOString().slice(0, 10)} />
+				</label>
+				<div class="bdlp-funnel-metric-grid">
+					<label><span>Views</span><input type="number" name="views" min="0" value="0" /></label>
+					<label><span>Clicks</span><input type="number" name="clicks" min="0" value="0" /></label>
+					<label><span>Email Opens</span><input type="number" name="email_opens" min="0" value="0" /></label>
+					<label><span>Replies</span><input type="number" name="replies" min="0" value="0" /></label>
+					<label><span>Conversions</span><input type="number" name="conversions" min="0" value="0" /></label>
+				</div>
+				<label class="bdlp-funnel-field-wide">
+					<span>Notes</span>
+					<textarea name="notes" rows="3" placeholder="What worked, what failed, audience comment, CTA issue"></textarea>
+				</label>
+				<div class="bdlp-funnel-actions">
+					<button type="submit" class="button button-primary">Save Analytics Signal</button>
+				</div>
+				<p class="bdlp-card-copy" data-funnel-analytics-status aria-live="polite"></p>
+			</form>
+
+			<aside class="bdlp-funnel-recommendation" data-funnel-recommendation>
+				<span>What should we create next?</span>
+				<strong data-funnel-recommendation-headline>{recommendation.headline}</strong>
+				<p data-funnel-recommendation-reason>{recommendation.reason}</p>
+				<ul>
+					<li><b>Next action:</b> <span data-funnel-recommendation-action>{recommendation.next_action}</span></li>
+					<li><b>Best channel:</b> <span data-funnel-recommendation-best-channel>{recommendation.best_performing_channel}</span></li>
+					<li><b>Topic:</b> <span data-funnel-recommendation-topic>{recommendation.suggested_topic}</span></li>
+					<li><b>Channels:</b> <span data-funnel-recommendation-channels>{recommendation.suggested_channels.join(", ")}</span></li>
+					<li><b>Best source:</b> <span data-funnel-recommendation-source>{recommendation.best_source_url || "Not enough source data yet"}</span></li>
+					<li><b>Underperforming CTA:</b> <span data-funnel-recommendation-cta>{recommendation.underperforming_cta}</span></li>
+					<li><b>Repurpose next:</b> <span data-funnel-recommendation-repurpose>{recommendation.content_to_repurpose_next}</span></li>
+				</ul>
+			</aside>
+		</div>
+	</section>
+
+	<section class="bdlp-funnel-history">
+		<div class="bdlp-section-heading">
+			<h2>Recent Funnels</h2>
+			<p>Saved funnel packages and recent performance records.</p>
+		</div>
+		<div class="bdlp-funnel-history-grid">
+			{dashboard.funnels.length === 0 ? (
+				<p class="bdlp-empty-copy">No lead funnels saved yet.</p>
+			) : (
+				dashboard.funnels.slice(0, 6).map((funnel) => (
+					<article>
+						<span>{funnel.status}</span>
+						<strong>{funnel.title}</strong>
+						<p>{funnel.summary}</p>
+					</article>
+				))
+			)}
+			{dashboard.analytics.slice(0, 6).map((record) => (
+				<article>
+					<span>{record.channel}</span>
+					<strong>{record.conversions} conversions / {record.clicks} clicks</strong>
+					<p>{record.source_label || record.source_url || record.notes || "Manual analytics signal"}</p>
+				</article>
+			))}
+		</div>
+	</section>
+
+	<script is:inline>
+		(() => {
+			const funnelForm = document.querySelector("[data-funnel-form]");
+			const funnelStatus = document.querySelector("[data-funnel-status]");
+			const outputSummary = document.querySelector("[data-funnel-output-summary]");
+			const outputList = document.querySelector("[data-funnel-output-list]");
+			const outputActions = document.querySelector("[data-funnel-output-actions]");
+			const analyticsForm = document.querySelector("[data-funnel-analytics-form]");
+			const analyticsStatus = document.querySelector("[data-funnel-analytics-status]");
+			const recHeadline = document.querySelector("[data-funnel-recommendation-headline]");
+			const recReason = document.querySelector("[data-funnel-recommendation-reason]");
+			const recAction = document.querySelector("[data-funnel-recommendation-action]");
+			const recBestChannel = document.querySelector("[data-funnel-recommendation-best-channel]");
+			const recTopic = document.querySelector("[data-funnel-recommendation-topic]");
+			const recChannels = document.querySelector("[data-funnel-recommendation-channels]");
+			const recSource = document.querySelector("[data-funnel-recommendation-source]");
+			const recCta = document.querySelector("[data-funnel-recommendation-cta]");
+			const recRepurpose = document.querySelector("[data-funnel-recommendation-repurpose]");
+
+			function itemHref(item) {
+				if (item.channel === "newsletter") return `/newsletter-builder/?draft=${encodeURIComponent(item.id)}`;
+				return `/content-calendar/?item=${encodeURIComponent(item.id)}`;
+			}
+
+			function renderPackage(result) {
+				if (!outputSummary || !outputList) return;
+				outputSummary.textContent = result.summary || "Lead funnel saved.";
+				outputList.innerHTML = "";
+				(result.items || []).forEach((item) => {
+					const article = document.createElement("article");
+					article.className = `bdlp-funnel-output-item is-${item.channel}`;
+					const label = document.createElement("span");
+					label.textContent = item.role;
+					const title = document.createElement("strong");
+					title.textContent = item.title;
+					const meta = document.createElement("p");
+					meta.textContent = `${item.status} - ${item.scheduled_at || "unscheduled"}`;
+					const prompt = document.createElement("small");
+					prompt.textContent = item.image_prompt || "No image prompt saved.";
+					const link = document.createElement("a");
+					link.href = itemHref(item);
+					link.textContent = "Open item";
+					article.append(label, title, meta, prompt, link);
+					outputList.append(article);
+				});
+				if (outputActions) outputActions.hidden = false;
+			}
+
+			function renderRecommendation(recommendation) {
+				if (!recommendation) return;
+				if (recHeadline) recHeadline.textContent = recommendation.headline || "";
+				if (recReason) recReason.textContent = recommendation.reason || "";
+				if (recAction) recAction.textContent = recommendation.next_action || "";
+				if (recBestChannel) recBestChannel.textContent = recommendation.best_performing_channel || recommendation.best_channel || "Not enough analytics yet";
+				if (recTopic) recTopic.textContent = recommendation.suggested_topic || "";
+				if (recChannels) recChannels.textContent = (recommendation.suggested_channels || []).join(", ");
+				if (recSource) recSource.textContent = recommendation.best_source_url || "Not enough source data yet";
+				if (recCta) recCta.textContent = recommendation.underperforming_cta || "";
+				if (recRepurpose) recRepurpose.textContent = recommendation.content_to_repurpose_next || "";
+			}
+
+			funnelForm?.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(funnelForm instanceof HTMLFormElement)) return;
+				const submit = funnelForm.querySelector("button[type='submit']");
+				const data = new FormData(funnelForm);
+				const payload = Object.fromEntries(data.entries());
+				if (submit instanceof HTMLButtonElement) submit.disabled = true;
+				if (funnelStatus) funnelStatus.textContent = "Generating lead funnel package...";
+				await window.bdlpNextPaint?.();
+				try {
+					const response = await fetch("/api/funnels/generate", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(payload),
+					});
+					const json = await response.json().catch(() => ({}));
+					if (!response.ok || !json.ok) throw new Error(json.message || "Lead funnel could not be generated.");
+					renderPackage(json.result);
+					renderRecommendation(json.result?.recommendation);
+					if (funnelStatus) funnelStatus.textContent = json.message || "Lead funnel package saved.";
+					window.bdlpToast?.(json.message || "Lead funnel package saved.", "success");
+				} catch (error) {
+					const message = error instanceof Error ? error.message : "Lead funnel could not be generated.";
+					if (funnelStatus) funnelStatus.textContent = message;
+					window.bdlpToast?.(message, "failed");
+				} finally {
+					if (submit instanceof HTMLButtonElement) submit.disabled = funnelForm.getAttribute("data-context-ready") !== "1";
+				}
+			});
+
+			analyticsForm?.addEventListener("submit", async (event) => {
+				event.preventDefault();
+				if (!(analyticsForm instanceof HTMLFormElement)) return;
+				const submit = analyticsForm.querySelector("button[type='submit']");
+				const payload = Object.fromEntries(new FormData(analyticsForm).entries());
+				if (submit instanceof HTMLButtonElement) submit.disabled = true;
+				if (analyticsStatus) analyticsStatus.textContent = "Saving analytics signal...";
+				try {
+					const response = await fetch("/api/funnels/analytics", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(payload),
+					});
+					const json = await response.json().catch(() => ({}));
+					if (!response.ok || !json.ok) throw new Error(json.message || "Analytics signal could not be saved.");
+					renderRecommendation(json.recommendation);
+					if (analyticsStatus) analyticsStatus.textContent = json.message || "Analytics signal saved.";
+					window.bdlpToast?.(json.message || "Analytics signal saved.", "success");
+				} catch (error) {
+					const message = error instanceof Error ? error.message : "Analytics signal could not be saved.";
+					if (analyticsStatus) analyticsStatus.textContent = message;
+					window.bdlpToast?.(message, "failed");
+				} finally {
+					if (submit instanceof HTMLButtonElement) submit.disabled = false;
+				}
+			});
+		})();
+	</script>
+</AppShell>

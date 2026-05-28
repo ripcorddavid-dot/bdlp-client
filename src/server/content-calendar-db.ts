@@ -52,11 +52,16 @@ export type ContentCalendarItem = {
 	excerpt?: string;
 	source_references?: string;
 	source_reference_data?: string;
+	source_count: number;
 	human_voice_score?: number;
 	human_voice_warnings?: string;
 	editorial_package?: string;
 	publish_readiness_score?: number;
 	approval_warnings?: string;
+	approval_blocker_count: number;
+	origin_label: string;
+	origin_type: string;
+	package_label: string;
 	published_url: string;
 	published_at: string;
 	published_provider: string;
@@ -203,6 +208,52 @@ function shortText(value: string, maxWords: number): string {
 	const words = value.split(/\s+/).filter(Boolean);
 	if (words.length <= maxWords) return words.join(" ");
 	return `${words.slice(0, maxWords).join(" ")}...`;
+}
+
+function warningLines(value: unknown): string[] {
+	return String(value || "")
+		.split(/\n+/)
+		.map((line) => line.trim())
+		.filter((line) => line && !/^none$/i.test(line));
+}
+
+function sourceCount(value: unknown): number {
+	const raw = String(value || "").trim();
+	if (!raw) return 0;
+	if (raw.startsWith("[") || raw.startsWith("{")) {
+		try {
+			const parsed = JSON.parse(raw);
+			if (Array.isArray(parsed)) return parsed.length;
+			if (parsed && typeof parsed === "object") return 1;
+		} catch {
+			return raw.split(/\n+/).filter(Boolean).length;
+		}
+	}
+	return raw.split(/\n+/).filter(Boolean).length;
+}
+
+function originForItem(input: { ai_model: string; campaign: string; title: string }): { origin_label: string; origin_type: string; package_label: string } {
+	const model = input.ai_model || "";
+	const campaign = input.campaign || "";
+	if (model === "astro:automation-recipes") {
+		return { origin_label: "Automation Recipe", origin_type: "automation", package_label: campaign || "Automation recipe run" };
+	}
+	if (model === "astro:lead-funnel-builder" || campaign.startsWith("Lead Funnel -")) {
+		return { origin_label: "Lead Funnel", origin_type: "funnel", package_label: campaign || "Lead funnel package" };
+	}
+	if (model === "astro:repurposing-engine") {
+		return { origin_label: "Repurposing", origin_type: "repurposing", package_label: campaign || "Repurposed content package" };
+	}
+	if (model === "astro:campaign-builder") {
+		return { origin_label: "Campaign", origin_type: "campaign", package_label: campaign || "Campaign package" };
+	}
+	if (model === "astro:content-calendar") {
+		return { origin_label: "Manual", origin_type: "manual", package_label: "Single post" };
+	}
+	if (model.includes("newsletter")) {
+		return { origin_label: "Newsletter Builder", origin_type: "newsletter", package_label: campaign || "Newsletter draft" };
+	}
+	return { origin_label: "Generated", origin_type: "generated", package_label: campaign || input.title || "Generated item" };
 }
 
 function normalizeStatus(value: unknown): ContentStatus {
@@ -361,6 +412,7 @@ export function draftToCalendarItem(draft: NewsletterDraft): ContentCalendarItem
 	const status = normalizeStatus(draft.status);
 	const scheduledDate = scheduleDate(draft.scheduled_at);
 	const preview = shortText(htmlToText(draft.body), 24) || "No preview copy yet.";
+	const origin = originForItem({ ai_model: draft.ai_model, campaign: draft.campaign, title: draft.title });
 
 	return {
 		id: draft.id,
@@ -389,10 +441,13 @@ export function draftToCalendarItem(draft: NewsletterDraft): ContentCalendarItem
 		image_generation_error: draft.image_generation_error,
 		source_references: draft.source_references,
 		source_reference_data: draft.source_reference_data,
+		source_count: sourceCount(draft.source_reference_data || draft.source_references),
 		human_voice_score: draft.human_voice_score,
 		human_voice_warnings: draft.human_voice_warnings,
 		publish_readiness_score: draft.publish_readiness_score,
 		approval_warnings: draft.approval_warnings,
+		approval_blocker_count: warningLines(`${draft.human_voice_warnings}\n${draft.approval_warnings}`).length,
+		...origin,
 		published_url: "",
 		published_at: "",
 		published_provider: "",
@@ -407,6 +462,7 @@ export function socialContentItemToCalendarItem(item: SocialContentItem): Conten
 	const status = normalizeStatus(item.status);
 	const scheduledDate = scheduleDate(item.scheduled_at);
 	const preview = shortText(htmlToText(item.body), 24) || "No preview copy yet.";
+	const origin = originForItem({ ai_model: item.ai_model, campaign: item.campaign, title: item.title });
 
 	return {
 		id: item.id,
@@ -435,10 +491,13 @@ export function socialContentItemToCalendarItem(item: SocialContentItem): Conten
 		image_generation_error: item.image_generation_error,
 		source_references: item.source_references,
 		source_reference_data: item.source_reference_data,
+		source_count: sourceCount(item.source_reference_data || item.source_references),
 		human_voice_score: item.human_voice_score,
 		human_voice_warnings: item.human_voice_warnings,
 		publish_readiness_score: item.publish_readiness_score,
 		approval_warnings: item.approval_warnings,
+		approval_blocker_count: warningLines(`${item.human_voice_warnings}\n${item.approval_warnings}`).length,
+		...origin,
 		published_url: "",
 		published_at: "",
 		published_provider: "",
@@ -453,6 +512,7 @@ export function blogDraftToCalendarItem(draft: BlogDraft): ContentCalendarItem {
 	const status = normalizeStatus(draft.status);
 	const scheduledDate = scheduleDate(draft.scheduled_at);
 	const preview = shortText(htmlToText(draft.body), 24) || "No preview copy yet.";
+	const origin = originForItem({ ai_model: draft.ai_model, campaign: draft.campaign, title: draft.title });
 
 	return {
 		id: draft.id,
@@ -486,11 +546,14 @@ export function blogDraftToCalendarItem(draft: BlogDraft): ContentCalendarItem {
 		excerpt: draft.excerpt,
 		source_references: draft.source_references,
 		source_reference_data: draft.source_reference_data,
+		source_count: sourceCount(draft.source_reference_data || draft.source_references),
 		human_voice_score: draft.human_voice_score,
 		human_voice_warnings: draft.human_voice_warnings,
 		editorial_package: draft.editorial_package,
 		publish_readiness_score: draft.publish_readiness_score,
 		approval_warnings: draft.approval_warnings,
+		approval_blocker_count: warningLines(`${draft.human_voice_warnings}\n${draft.approval_warnings}`).length,
+		...origin,
 		published_url: draft.published_url,
 		published_at: draft.published_at,
 		published_provider: draft.published_provider,

@@ -4,7 +4,7 @@ import AppShell from "../layouts/AppShell.astro";
 import { getAiContextReadiness } from "../server/context-readiness";
 import {
 	buildKimiWorkspaceSnapshot,
-	getKimiArtifacts,
+	getKimiArtifactsForJob,
 	getKimiJobs,
 	getKimiSettings,
 	type KimiArtifact,
@@ -14,15 +14,16 @@ import {
 import { parseSourceReferences, sourceReferenceOriginLabel, type SourceReferenceRecord } from "../server/source-reference-utils";
 
 const snapshot = buildKimiWorkspaceSnapshot();
-const jobs = getKimiJobs();
-const artifacts = getKimiArtifacts();
+const jobs = getKimiJobs(12);
 const settings = getKimiSettings();
 const contextReadiness = getAiContextReadiness();
 const today = new Date().toISOString().slice(0, 10);
 const latestJob = jobs[0];
 const generatedCount = Number(Astro.url.searchParams.get("generated_content") || 0);
+const generationStarted = Astro.url.searchParams.get("generation_started") === "1";
 const selectedJobId = Astro.url.searchParams.get("job") || latestJob?.id || "";
 const selectedJob = jobs.find((job) => job.id === selectedJobId) || latestJob;
+const artifacts = selectedJob ? getKimiArtifactsForJob(selectedJob.id).slice(0, 12) : [];
 const statusLabels: Record<KimiJob["status"], string> = {
 	queued: "Queued",
 	running: "Running",
@@ -39,7 +40,7 @@ const kindLabels: Record<KimiJob["kind"], string> = {
 };
 
 function previewText(value: string, maxWords = 34): string {
-	const text = value
+	const text = trimUi(value, 2400)
 		.replace(/<style[\s\S]*?<\/style>/gi, " ")
 		.replace(/<script[\s\S]*?<\/script>/gi, " ")
 		.replace(/<[^>]+>/g, " ")
@@ -50,31 +51,38 @@ function previewText(value: string, maxWords = 34): string {
 	return `${words.slice(0, maxWords).join(" ")}...`;
 }
 
+function trimUi(value: unknown, maxLength = 1800): string {
+	const text = typeof value === "string" ? value : String(value || "");
+	if (text.length <= maxLength) return text;
+	return `${text.slice(0, maxLength).trim()}...`;
+}
+
 function renderContextCards(cards: KimiContextCard[]) {
 	return cards.length ? cards : [{ label: "No Data", value: "Nothing has been saved for this source yet." }];
 }
 
-function artifactMeta(artifact: KimiArtifact, key: string): string {
+function artifactMeta(artifact: KimiArtifact, key: string, maxLength = 1800): string {
 	const value = artifact.metadata[key];
 	if (typeof value === "number") return String(value);
 	if (typeof value === "boolean") return value ? "Yes" : "No";
-	return typeof value === "string" ? value : "";
+	return typeof value === "string" ? trimUi(value, maxLength) : "";
 }
 
-function artifactMetaList(artifact: KimiArtifact, key: string): string[] {
+function artifactMetaList(artifact: KimiArtifact, key: string, limit = 12): string[] {
 	const value = artifact.metadata[key];
-	if (Array.isArray(value)) return value.map((item) => String(item || "").trim()).filter(Boolean);
+	if (Array.isArray(value)) return value.map((item) => trimUi(item, 600).trim()).filter(Boolean).slice(0, limit);
 	if (typeof value === "string") {
 		return value
 			.split(/\n+/)
-			.map((item) => item.trim())
-			.filter(Boolean);
+			.map((item) => trimUi(item, 600).trim())
+			.filter(Boolean)
+			.slice(0, limit);
 	}
 	return [];
 }
 
 function artifactSources(artifact: KimiArtifact): SourceReferenceRecord[] {
-	return parseSourceReferences(artifact.metadata.source_reference_data || artifact.metadata.source_references || "");
+	return parseSourceReferences(artifact.metadata.source_reference_data || artifact.metadata.source_references || "").slice(0, 6);
 }
 
 function artifactHasAny(artifact: KimiArtifact, keys: string[]): boolean {
@@ -121,10 +129,25 @@ const priorityControls = [
 			<div class="bdlp-generation-modal-card">
 				<p class="bdlp-agent-eyebrow">AI Output Saved</p>
 				<h2 id="bdlp-generation-modal-title">{generatedCount} artifact{generatedCount === 1 ? "" : "s"} saved to SQLite.</h2>
-				<p>Calendar drafts are ready for review.</p>
+				<p>
+					Calendar drafts are ready for review. Images can be generated one at a time from the content calendar.
+				</p>
 				<div class="bdlp-generation-modal-actions">
 					<a class="button button-primary" href="/kimi-workspace/?bdlp_tab=jobs">View Saved Jobs</a>
 					<a class="button" href="/content-calendar/">Open Content Calendar</a>
+				</div>
+			</div>
+		</div>
+	)}
+	{generationStarted && (
+		<div class="bdlp-generation-modal" role="dialog" aria-modal="true" aria-labelledby="bdlp-generation-started-title">
+			<div class="bdlp-generation-modal-card">
+				<p class="bdlp-agent-eyebrow">Kimi Started</p>
+				<h2 id="bdlp-generation-started-title">Text drafts are generating in the background.</h2>
+				<p>Refresh Saved Jobs or open the Content Calendar in a moment. Images stay queued for one-by-one generation from each draft.</p>
+				<div class="bdlp-generation-modal-actions">
+					<a class="button button-primary" href="/content-calendar/">Open Content Calendar</a>
+					<a class="button" href="/kimi-workspace/?bdlp_tab=jobs">Saved Jobs</a>
 				</div>
 			</div>
 		</div>
@@ -135,8 +158,11 @@ const priorityControls = [
 			<div class="bdlp-website-scan-spinner" aria-hidden="true"></div>
 			<div>
 				<p class="bdlp-agent-eyebrow">AI Generation</p>
-				<h3>Generating drafts.</h3>
-				<p>Reading context, news, personas, and schedule settings. Keep this tab open.</p>
+				<h3 data-kimi-generation-modal-title>Generating drafts.</h3>
+				<p data-kimi-generation-modal-copy>Reading context, news, personas, and schedule settings. Keep this tab open.</p>
+				<div class="bdlp-kimi-progress" data-kimi-generation-progress aria-hidden="true">
+					<span></span>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -235,19 +261,19 @@ const priorityControls = [
 									<span>Newsletter</span>
 								</label>
 								<label class="bdlp-choice-card">
-									<input type="checkbox" name="channels" value="blog" />
+									<input type="checkbox" name="channels" value="blog" checked />
 									<span>Blog</span>
 								</label>
 								<label class="bdlp-choice-card">
-									<input type="checkbox" name="channels" value="linkedin" />
+									<input type="checkbox" name="channels" value="linkedin" checked />
 									<span>LinkedIn</span>
 								</label>
 								<label class="bdlp-choice-card">
-									<input type="checkbox" name="channels" value="x" />
+									<input type="checkbox" name="channels" value="x" checked />
 									<span>X</span>
 								</label>
 								<label class="bdlp-choice-card">
-									<input type="checkbox" name="channels" value="threads" />
+									<input type="checkbox" name="channels" value="threads" checked />
 									<span>Threads</span>
 								</label>
 							</div>
@@ -268,8 +294,8 @@ const priorityControls = [
 							<label class="bdlp-lead-console-field">
 								<span>Plan length</span>
 								<select name="duration_weeks">
-									<option value="1">1 week</option>
-									<option value="2" selected>2 weeks</option>
+									<option value="1" selected>1 week</option>
+									<option value="2">2 weeks</option>
 									<option value="4">4 weeks</option>
 								</select>
 							</label>
@@ -340,7 +366,7 @@ const priorityControls = [
 									["7", "Sun"],
 								].map(([value, label]) => (
 									<label>
-										<input type="checkbox" name="weekdays" value={value} checked={["1", "2", "3", "4", "5"].includes(value)} />
+										<input type="checkbox" name="weekdays" value={value} checked={["1"].includes(value)} />
 										<span>{label}</span>
 									</label>
 								))}
@@ -382,9 +408,9 @@ const priorityControls = [
 					</div>
 					<div class="bdlp-kimi-context-list">
 						<div><span>1</span><strong>Read context.</strong></div>
-						<div><span>2</span><strong>Save job.</strong></div>
+						<div><span>2</span><strong>Start background job.</strong></div>
 						<div><span>3</span><strong>Store artifacts.</strong></div>
-						<div><span>4</span><strong>Send drafts to review.</strong></div>
+						<div><span>4</span><strong>Review drafts in calendar.</strong></div>
 					</div>
 				</aside>
 			</div>
@@ -768,7 +794,7 @@ const priorityControls = [
 										))}
 									</details>
 								)}
-								{(artifactMeta(artifact, "image_prompt") || artifactMeta(artifact, "video_prompt") || artifactMeta(artifact, "visual_strategy")) && (
+								{(artifactMeta(artifact, "image_prompt") || artifactMeta(artifact, "visual_strategy")) && (
 									<details class="bdlp-content-package-prompts">
 										<summary>Image strategy and prompts</summary>
 										{artifactMeta(artifact, "why_it_works") && <p>{artifactMeta(artifact, "why_it_works")}</p>}
@@ -788,12 +814,6 @@ const priorityControls = [
 											<>
 												<strong>Negative prompt</strong>
 												<pre>{artifactMeta(artifact, "image_negative_prompt")}</pre>
-											</>
-										)}
-										{artifactMeta(artifact, "video_prompt") && (
-											<>
-												<strong>Video prompt</strong>
-												<pre>{artifactMeta(artifact, "video_prompt")}</pre>
 											</>
 										)}
 									</details>
@@ -927,11 +947,22 @@ const priorityControls = [
 		const priorityForm = document.querySelector("[data-context-priority-form]");
 		const priorityStatus = document.querySelector("[data-context-priority-status]");
 		const generationModal = document.querySelector("[data-kimi-generation-modal]");
+		const generationModalTitle = document.querySelector("[data-kimi-generation-modal-title]");
+		const generationModalCopy = document.querySelector("[data-kimi-generation-modal-copy]");
+		const generationProgress = document.querySelector("[data-kimi-generation-progress] span");
 		const chatModal = document.querySelector("[data-kimi-chat-modal]");
 		let chatHistory = [];
 
 		function setGenerationStatus(message) {
 			if (generationStatus) generationStatus.textContent = message;
+		}
+
+		function setGenerationModal(message, detail, progress) {
+			if (generationModalTitle && message) generationModalTitle.textContent = message;
+			if (generationModalCopy && detail) generationModalCopy.textContent = detail;
+			if (generationProgress instanceof HTMLElement && Number.isFinite(Number(progress))) {
+				generationProgress.style.width = `${Math.max(8, Math.min(100, Number(progress)))}%`;
+			}
 		}
 
 		function showGenerationModal() {
@@ -1030,7 +1061,39 @@ const priorityControls = [
 			}
 		});
 
-		async function createAndRunJob(payload) {
+		function sleep(ms) {
+			return new Promise((resolve) => window.setTimeout(resolve, ms));
+		}
+
+		function nextPaint() {
+			return new Promise((resolve) => {
+				window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
+			});
+		}
+
+		async function fetchJob(id) {
+			const response = await fetch(`/api/kimi/jobs/${encodeURIComponent(id)}?summary=1`);
+			const payload = await response.json();
+			if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not read Kimi job status.");
+			return payload.job;
+		}
+
+		async function waitForJob(id) {
+			let delay = 1200;
+			for (let attempt = 0; attempt < 180; attempt += 1) {
+				const job = await fetchJob(id);
+				const progress = Number(job.progress || 0);
+				setGenerationStatus(`${job.stage || "Generating"} (${progress}%)`);
+				setGenerationModal(job.stage || "Generating drafts.", "BDLP is saving draft text and calendar records. Images stay queued for review.", progress);
+				if (job.status === "complete") return job;
+				if (job.status === "failed") throw new Error(job.error || "Kimi generation failed.");
+				await sleep(delay);
+				delay = Math.min(2800, delay + 150);
+			}
+			throw new Error("Kimi generation is still running. Open Saved Jobs to check the latest status.");
+		}
+
+		async function createAndRunJob(payload, options = {}) {
 			const createResponse = await fetch("/api/kimi/jobs", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
@@ -1042,11 +1105,12 @@ const priorityControls = [
 			const runResponse = await fetch(`/api/kimi/jobs/${encodeURIComponent(created.job.id)}/run`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: "{}",
+				body: JSON.stringify({ async: Boolean(options.async) }),
 			});
 			const ran = await runResponse.json();
 			if (!runResponse.ok || !ran.ok) throw new Error(ran.message || "Could not run Kimi job.");
-			return ran.job;
+			if (options.async && options.wait === false) return ran.job || created.job;
+			return options.async ? waitForJob(created.job.id) : ran.job;
 		}
 
 		generationForm?.addEventListener("submit", async (event) => {
@@ -1071,12 +1135,21 @@ const priorityControls = [
 				generationSubmit.textContent = "Generating...";
 			}
 			setGenerationStatus("AI is generating draft content. Please do not click away while this is running.");
+			setGenerationModal("Starting generation.", "Creating the job and preparing workspace context.", 8);
 			showGenerationModal();
+			await nextPaint();
 
 			try {
-				const job = await createAndRunJob(payload);
-				const count = job.output?.artifacts_saved || 0;
-				window.bdlpNavigateStable(`/kimi-workspace/?bdlp_tab=jobs&job=${encodeURIComponent(job.id)}&generated_content=${encodeURIComponent(count)}`);
+				const job = await createAndRunJob(payload, { async: true, wait: false });
+				setGenerationStatus("Kimi text generation started in the background. Open the review calendar after it finishes.");
+				setGenerationModal("Kimi is writing drafts.", "The browser is free now. Text drafts are being saved in the background; images stay queued for the calendar.", 36);
+				await sleep(650);
+				const targetUrl = `/kimi-workspace/?bdlp_tab=jobs&job=${encodeURIComponent(job.id)}&generation_started=1`;
+				if (typeof window.bdlpNavigateStable === "function") {
+					window.bdlpNavigateStable(targetUrl);
+				} else {
+					window.location.href = targetUrl;
+				}
 			} catch (error) {
 				hideGenerationModal();
 				setGenerationStatus(error instanceof Error ? error.message : "Kimi generation failed.");

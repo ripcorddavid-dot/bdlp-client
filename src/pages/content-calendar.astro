@@ -1,5 +1,6 @@
 ---
 import AppShell from "../layouts/AppShell.astro";
+import AnalyticsFeedbackPanel from "../components/AnalyticsFeedbackPanel.astro";
 import { blogEditorialPackageSummary } from "../server/blog-editorial-pipeline";
 import {
 	contentChannelProfiles,
@@ -10,10 +11,12 @@ import {
 	type ContentStatus,
 } from "../server/content-calendar-db";
 import { getScheduleTimezone } from "../server/env";
+import { getAnalyticsRecommendation } from "../server/funnel-builder";
 import { parseSourceReferences, sourceReferenceOriginLabel, type SourceReferenceRecord } from "../server/source-reference-utils";
 
 const calendar = prepareCalendarContext(Astro.url.searchParams.get("content_month"), { statuses: ["draft", "review"] });
 const scheduleTimezone = getScheduleTimezone();
+const recommendation = getAnalyticsRecommendation();
 const channelKeys: ContentChannel[] = ["x", "linkedin", "threads", "newsletter", "blog"];
 const statusOptions: ContentStatus[] = ["draft", "review", "approved", "sending", "published", "failed"];
 const monthCreateValue = `${calendar.current_month}-12T09:00`;
@@ -76,6 +79,8 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 		<p class="bdlp-panel-copy" data-calendar-message aria-live="polite"></p>
 	</div>
 
+	<AnalyticsFeedbackPanel recommendation={recommendation} />
+
 	<div class="bdlp-calendar-image-readiness" data-calendar-image-readiness hidden>
 		<div>
 			<strong data-calendar-image-readiness-title>Image system</strong>
@@ -112,6 +117,48 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 		</section>
 	</div>
 
+	<div class="bdlp-calendar-modal-layer" data-calendar-simulator-layer hidden>
+		<div class="bdlp-calendar-modal-scrim" data-calendar-simulator-close></div>
+		<section class="bdlp-calendar-modal bdlp-approved-simulator-modal" aria-modal="true" role="dialog" aria-labelledby="calendar-simulator-title">
+			<div class="bdlp-calendar-modal-head">
+				<div>
+					<span class="bdlp-chip">Dry Run</span>
+					<h3 id="calendar-simulator-title">Publish Simulator</h3>
+				</div>
+				<button type="button" class="bdlp-icon-button" data-calendar-simulator-close aria-label="Close simulator">X</button>
+			</div>
+			<div class="bdlp-calendar-modal-body">
+				<div class="bdlp-approved-simulator-summary" data-calendar-simulator-summary></div>
+				<div class="bdlp-approved-simulator-grid" data-calendar-simulator-grid></div>
+				<pre class="bdlp-approved-simulator-payload" data-calendar-simulator-payload></pre>
+			</div>
+			<div class="bdlp-calendar-modal-actions">
+				<button type="button" class="button" data-calendar-simulator-close>Close</button>
+			</div>
+		</section>
+	</div>
+
+	<div class="bdlp-calendar-modal-layer" data-calendar-image-plan-layer hidden>
+		<div class="bdlp-calendar-modal-scrim" data-calendar-image-plan-close></div>
+		<section class="bdlp-calendar-modal bdlp-approved-simulator-modal bdlp-image-plan-modal" aria-modal="true" role="dialog" aria-labelledby="calendar-image-plan-title">
+			<header class="bdlp-calendar-modal-header">
+				<div>
+					<span class="bdlp-kicker">GPT Image workflow</span>
+					<h3 id="calendar-image-plan-title">Prompt and editing plan</h3>
+				</div>
+				<button type="button" class="bdlp-icon-button" data-calendar-image-plan-close aria-label="Close image plan">X</button>
+			</header>
+			<div class="bdlp-calendar-modal-body">
+				<div class="bdlp-approved-simulator-summary" data-calendar-image-plan-summary></div>
+				<div class="bdlp-approved-simulator-grid" data-calendar-image-plan-grid></div>
+				<pre class="bdlp-approved-simulator-payload" data-calendar-image-plan-payload></pre>
+			</div>
+			<div class="bdlp-calendar-modal-actions">
+				<button type="button" class="button" data-calendar-image-plan-close>Close</button>
+			</div>
+		</section>
+	</div>
+
 	<section class="bdlp-calendar-page-hero">
 		<div class="bdlp-calendar-page-hero-copy">
 				<span class="bdlp-chip">Human Approval</span>
@@ -121,6 +168,7 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 				</p>
 				<div class="bdlp-calendar-hero-actions">
 					<button type="button" class="button button-primary" data-calendar-compose-open>Create Single Post</button>
+					<a class="button" href="/generated-work-library/">Generated Library</a>
 					<a class="button" href="/approved-content-calendar/">Open Approved Content</a>
 				</div>
 		</div>
@@ -193,6 +241,10 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 											<span>{item.display_time}</span>
 											<em>{item.status_label}</em>
 										</div>
+										<div class="bdlp-calendar-origin-strip">
+											<span>{item.origin_label}</span>
+											<em>{item.package_label}</em>
+										</div>
 										{item.image_url ? (
 											<img class="bdlp-calendar-event-image" src={item.image_url} alt={item.title} loading="lazy" data-calendar-image-preview={item.image_url} data-calendar-image-title={item.title} />
 										) : item.image_generation_status !== "none" ? (
@@ -206,8 +258,14 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 												{voiceScore ? <span>Voice {voiceScore}/100</span> : null}
 											</div>
 										) : null}
+										<div class="bdlp-calendar-event-signals bdlp-calendar-event-signals--ops">
+											<span>{item.approval_blocker_count > 0 ? `${item.approval_blocker_count} blocker${item.approval_blocker_count === 1 ? "" : "s"}` : "No blockers flagged"}</span>
+											<span>{item.image_prompt ? "Image prompt" : "No image prompt"}</span>
+											<span>{item.source_count} source{item.source_count === 1 ? "" : "s"}</span>
+										</div>
 										<div class="bdlp-calendar-event-actions">
 											<button type="button" class="bdlp-icon-button" data-calendar-open={item.id} data-tip="Open">E</button>
+											<button type="button" class="bdlp-icon-button" data-calendar-simulate-publish={item.id} data-tip="Dry Run">DRY</button>
 											<button type="button" class="bdlp-icon-button bdlp-icon-button--approve" data-calendar-status={item.id} data-next-status={action.status} data-tip={action.label}>{action.label.slice(0, 3)}</button>
 											<button type="button" class="bdlp-icon-button bdlp-icon-button--danger" data-calendar-delete={item.id} data-tip="Delete">X</button>
 										</div>
@@ -248,16 +306,26 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 						<article class={`bdlp-lead-result-card bdlp-calendar-channel--${item.channel}`}>
 							<div class="bdlp-channel-card-top">
 								<h3>{item.title}</h3>
-								<span class="bdlp-chip">{item.status_label}</span>
+								<div class="bdlp-approved-status-stack">
+									<span class="bdlp-chip">{item.status_label}</span>
+									<span class="bdlp-chip">{item.origin_label}</span>
+								</div>
 							</div>
 							<p class="bdlp-empty-copy">{item.preview_text}</p>
+							<div class="bdlp-calendar-origin-strip">
+								<span>{item.package_label}</span>
+								<em>{item.image_prompt ? "Image prompt saved" : "No image prompt"}</em>
+							</div>
 							{itemSourceSummary || voiceScore ? (
 								<div class="bdlp-calendar-event-signals">
 									{itemSourceSummary && <span>{itemSourceSummary}</span>}
 									{voiceScore ? <span>Voice {voiceScore}/100</span> : null}
 								</div>
 							) : null}
-							<button type="button" class="button" data-calendar-open={item.id}>Schedule Draft</button>
+							<div class="bdlp-lead-console-actions">
+								<button type="button" class="button" data-calendar-open={item.id}>Schedule Draft</button>
+								<button type="button" class="button" data-calendar-simulate-publish={item.id}>Dry Run</button>
+							</div>
 						</article>
 					);
 				})}
@@ -341,6 +409,7 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 						<div class="bdlp-calendar-modal-meta">
 							<span>{item.status_label}</span>
 							<span>{item.scheduled_at || "Not scheduled"}</span>
+							<span>{item.origin_label}: {item.package_label}</span>
 							<span>Updated {item.updated_at}</span>
 						</div>
 						<form id={formId} class="bdlp-calendar-edit-form" data-calendar-edit-form={item.id}>
@@ -442,6 +511,8 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 					</div>
 					<div class="bdlp-calendar-modal-actions">
 						<button type="button" class="button" data-calendar-close>Close</button>
+						<button type="button" class="button" data-calendar-simulate-publish={item.id}>Dry Run</button>
+						<button type="button" class="button" data-calendar-image-plan={item.id}>Image Plan</button>
 						<button type="button" class="button" data-calendar-generate-image={item.id}>{item.image_url ? "Regenerate Image" : "Generate Image"}</button>
 						<button type="button" class="button" data-calendar-status={item.id} data-next-status={action.status}>{action.label}</button>
 						<button type="button" class="button-link-delete" data-calendar-delete={item.id}>Delete</button>
@@ -464,6 +535,14 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 		const alertLayer = document.querySelector("[data-calendar-alert-layer]");
 		const alertTitle = document.querySelector("[data-calendar-alert-title]");
 		const alertCopy = document.querySelector("[data-calendar-alert-copy]");
+		const simulatorLayer = document.querySelector("[data-calendar-simulator-layer]");
+		const simulatorSummary = document.querySelector("[data-calendar-simulator-summary]");
+		const simulatorGrid = document.querySelector("[data-calendar-simulator-grid]");
+		const simulatorPayload = document.querySelector("[data-calendar-simulator-payload]");
+		const imagePlanLayer = document.querySelector("[data-calendar-image-plan-layer]");
+		const imagePlanSummary = document.querySelector("[data-calendar-image-plan-summary]");
+		const imagePlanGrid = document.querySelector("[data-calendar-image-plan-grid]");
+		const imagePlanPayload = document.querySelector("[data-calendar-image-plan-payload]");
 		const imageReadinessPanel = document.querySelector("[data-calendar-image-readiness]");
 		const imageReadinessTitle = document.querySelector("[data-calendar-image-readiness-title]");
 		const imageReadinessCopy = document.querySelector("[data-calendar-image-readiness-copy]");
@@ -529,6 +608,116 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 			alertLayer?.setAttribute("hidden", "");
 		}
 
+		function closeSimulator() {
+			simulatorLayer?.setAttribute("hidden", "");
+		}
+
+		function closeImagePlan() {
+			imagePlanLayer?.setAttribute("hidden", "");
+		}
+
+		function appendPlanCard(target, title, lines) {
+			if (!target) return;
+			const card = document.createElement("article");
+			card.className = "bdlp-approved-simulator-card";
+			const heading = document.createElement("strong");
+			heading.textContent = title;
+			card.appendChild(heading);
+			const list = document.createElement("ul");
+			lines.filter(Boolean).forEach((line) => {
+				const item = document.createElement("li");
+				item.textContent = String(line);
+				list.appendChild(item);
+			});
+			if (!list.children.length) {
+				const item = document.createElement("li");
+				item.textContent = "Nothing selected for this step.";
+				list.appendChild(item);
+			}
+			card.appendChild(list);
+			target.appendChild(card);
+		}
+
+		function appendSimulatorCard(title, lines) {
+			appendPlanCard(simulatorGrid, title, lines);
+		}
+
+		function renderSimulator(simulation) {
+			if (!simulatorLayer || !simulatorSummary || !simulatorGrid || !simulatorPayload) return;
+			simulatorSummary.textContent = "";
+			simulatorGrid.textContent = "";
+			const title = document.createElement("h4");
+			title.textContent = `${simulation.item.channel.toUpperCase()} dry run: ${simulation.item.title}`;
+			const copy = document.createElement("p");
+			copy.textContent = simulation.warnings.length
+				? `${simulation.warnings.length} warning${simulation.warnings.length === 1 ? "" : "s"} before this should go live.`
+				: "No simulator warnings. This dry run did not send or publish anything.";
+			simulatorSummary.append(title, copy);
+			appendSimulatorCard("WordPress Site", simulation.wordpress_site ? [
+				`${simulation.wordpress_site.label} (${simulation.wordpress_site.site_url})`,
+				`Status: ${simulation.wordpress_site.status}; secret present: ${simulation.wordpress_site.secret_present ? "yes" : "no"}`,
+			] : ["No WordPress site involved."]);
+			appendSimulatorCard("Email Connection", simulation.email_connection ? [
+				`${simulation.email_connection.label} via ${simulation.email_connection.smtp_host}:${simulation.email_connection.smtp_port}`,
+				`From: ${simulation.email_connection.from_name} <${simulation.email_connection.from_address}>`,
+			] : ["No email connection involved."]);
+			appendSimulatorCard("Subscribers", [
+				`${simulation.subscribers.sendable_count} active recipient${simulation.subscribers.sendable_count === 1 ? "" : "s"}`,
+				`${simulation.subscribers.suppressed_count} suppressed recipient${simulation.subscribers.suppressed_count === 1 ? "" : "s"}`,
+			]);
+			appendSimulatorCard("n8n Callbacks", simulation.n8n_callbacks.map((endpoint) => `${endpoint.method} ${endpoint.url}`));
+			appendSimulatorCard("Would Mark", simulation.would_mark.map((step) => `${step.step}: ${step.status}`));
+			appendSimulatorCard("Warnings", simulation.warnings);
+			simulatorPayload.textContent = JSON.stringify({
+				payloads: simulation.payloads,
+				would_mark: simulation.would_mark,
+				n8n_callbacks: simulation.n8n_callbacks,
+				subscribers: simulation.subscribers,
+			}, null, 2);
+			simulatorLayer.removeAttribute("hidden");
+		}
+
+		function renderImagePlan(workflow) {
+			if (!imagePlanLayer || !imagePlanSummary || !imagePlanGrid || !imagePlanPayload) return;
+			const promptAgent = workflow.prompt_agent || {};
+			const editingAgent = workflow.editing_agent || {};
+			imagePlanSummary.textContent = "";
+			imagePlanGrid.textContent = "";
+			const title = document.createElement("h4");
+			title.textContent = `${String(workflow.item?.channel || "").toUpperCase()} image plan: ${workflow.item?.title || "Untitled item"}`;
+			const copy = document.createElement("p");
+			copy.textContent = workflow.message || "Image prompt and editing workflow is ready for review.";
+			imagePlanSummary.append(title, copy);
+			appendPlanCard(imagePlanGrid, "Prompt Agent", [
+				`Provider: ${promptAgent.provider || "openai-gpt-image"}`,
+				`Model: ${promptAgent.model || "gpt-image-2"}`,
+				`Platform: ${promptAgent.platform || "Marketing asset"}`,
+				`Image type: ${promptAgent.image_type || "campaign visual"}`,
+				`Size: ${promptAgent.size || "auto"}; quality: ${promptAgent.quality || "high"}`,
+			]);
+			appendPlanCard(imagePlanGrid, "Brand + Audience", [
+				`Brand: ${promptAgent.brand?.name || "Saved business profile"}`,
+				`Colours: ${(promptAgent.brand?.colors || []).join(", ") || "saved brand palette"}`,
+				`Voice: ${promptAgent.brand?.voice || "saved brand voice"}`,
+				`Persona: ${promptAgent.audience?.persona || "primary buyer"}`,
+			]);
+			appendPlanCard(imagePlanGrid, "Editing Agent", [
+				`Model: ${editingAgent.model || promptAgent.model || "gpt-image-2"}`,
+				"Brand cleanup, no-text cleanup, AI artifact cleanup, platform crop, and review readiness checks are planned.",
+				...(editingAgent.passes || []).map((pass) => `${pass.name}: ${(pass.checks || []).join("; ")}`),
+			].slice(0, 7));
+			appendPlanCard(imagePlanGrid, "Source Grounding", (promptAgent.context_sources || []).slice(0, 6).map((source) => `${source.type}: ${source.title} - ${source.evidence}`));
+			appendPlanCard(imagePlanGrid, "Review Queue Steps", workflow.review_queue_steps || []);
+			imagePlanPayload.textContent = JSON.stringify({
+				status: workflow.status,
+				prompt: promptAgent.prompt,
+				negative_prompt: promptAgent.negative_prompt,
+				edit_prompt: editingAgent.edit_prompt,
+				provider_requests: workflow.provider_requests,
+			}, null, 2);
+			imagePlanLayer.removeAttribute("hidden");
+		}
+
 		function renderImageReadiness(readiness) {
 			if (!imageReadinessPanel || !readiness) return;
 			const machine = readiness.machine || {};
@@ -543,7 +732,11 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 				imageReadinessTitle.textContent = readiness.ready ? "Image system ready" : "Image system needs attention";
 			}
 			if (imageReadinessCopy) {
-				imageReadinessCopy.textContent = `${readiness.message || "Image readiness checked."} Mode: ${mode}. Detected: ${ram}. Active provider${providers.includes(",") ? "s" : ""}: ${providers}.`;
+				const openAi = readiness.openai_gpt_image;
+				const openAiNote = openAi?.prompt_agent_ready && openAi?.editing_agent_ready
+					? ` GPT Image scaffold: prompt agent and editing agent ready; model ${openAi.model || "gpt-image-2"}.`
+					: "";
+				imageReadinessCopy.textContent = `${readiness.message || "Image readiness checked."} Mode: ${mode}. Detected: ${ram}. Active provider${providers.includes(",") ? "s" : ""}: ${providers}.${openAiNote}`;
 			}
 			if (imageReadinessWarnings) {
 				imageReadinessWarnings.innerHTML = "";
@@ -632,11 +825,12 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 			}
 			showBusy("Generating queued images", "Queued calendar images are being processed one at a time.");
 			setMessage("Generating queued calendar images.");
+			await window.bdlpNextPaint?.();
 			try {
 				const response = await fetch("/api/social-images/process-queue", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ limit: 3, includeFailed: true }),
+					body: JSON.stringify({ limit: 1, includeFailed: true, async: true }),
 				});
 				const payload = await response.json();
 				if (!response.ok || !payload.result) throw new Error(payload.message || payload.result?.message || "Could not process image queue.");
@@ -699,6 +893,14 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 			button.addEventListener("click", closeAlert);
 		});
 
+		document.querySelectorAll("[data-calendar-simulator-close]").forEach((button) => {
+			button.addEventListener("click", closeSimulator);
+		});
+
+		document.querySelectorAll("[data-calendar-image-plan-close]").forEach((button) => {
+			button.addEventListener("click", closeImagePlan);
+		});
+
 		document.querySelectorAll("[data-calendar-open]").forEach((button) => {
 			button.addEventListener("click", (event) => {
 				event.stopPropagation();
@@ -713,6 +915,8 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 		document.addEventListener("keydown", (event) => {
 			if (event.key === "Escape") {
 				closeAlert();
+				closeSimulator();
+				closeImagePlan();
 				closeImageViewer();
 				closeCalendarModal();
 				closeComposeModal();
@@ -781,6 +985,39 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 			});
 		});
 
+		document.querySelectorAll("[data-calendar-simulate-publish]").forEach((button) => {
+			button.addEventListener("click", async (event) => {
+				event.stopPropagation();
+				const id = button.getAttribute("data-calendar-simulate-publish");
+				if (!id) return;
+				const originalText = button.textContent || "Dry Run";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Simulating...";
+				}
+				setMessage("Running publish simulator...");
+				await window.bdlpNextPaint?.();
+				try {
+					const response = await fetch(`/api/publish-simulator/${encodeURIComponent(id)}`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ status: "publish" }),
+					});
+					const payload = await response.json().catch(() => ({}));
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not simulate publish path.");
+					renderSimulator(payload.simulation);
+					setMessage("Dry run complete. No live publish or send happened.");
+				} catch (error) {
+					setMessage(error instanceof Error ? error.message : "Could not simulate publish path.");
+				} finally {
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
+				}
+			});
+		});
+
 		document.querySelectorAll("[data-calendar-generate-image]").forEach((button) => {
 			button.addEventListener("click", async (event) => {
 				event.stopPropagation();
@@ -792,16 +1029,19 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 					button.textContent = "Generating...";
 				}
 				showBusy("Generating image", "Creating and attaching this image.");
-				setMessage("Generating image. Please leave this tab open.");
+				setMessage("Starting image generation in the background.");
+				await window.bdlpNextPaint?.();
 				try {
 					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}/generate-image`, {
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ force: true }),
+						body: JSON.stringify({ force: true, async: true }),
 					});
 					const payload = await response.json();
 					if (payload.in_progress || payload.result?.status === "running" || payload.result?.status === "queued") {
-						throw new Error(payload.result?.message || "Image generation is already running for this item.");
+						setMessage(payload.result?.message || "Image generation started. Refreshing the calendar...");
+						redirect("calendar_saved");
+						return;
 					}
 					if (!response.ok || !payload.ok) throw new Error(payload.result?.message || payload.message || "Could not generate image.");
 					redirect("calendar_saved");
@@ -810,6 +1050,37 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 					const message = error instanceof Error ? error.message : "Could not generate image.";
 					setMessage(message);
 					showAlert("Image generation could not continue", message);
+					if (button instanceof HTMLButtonElement) {
+						button.disabled = false;
+						button.textContent = originalText;
+					}
+				}
+			});
+		});
+
+		document.querySelectorAll("[data-calendar-image-plan]").forEach((button) => {
+			button.addEventListener("click", async (event) => {
+				event.stopPropagation();
+				const id = button.getAttribute("data-calendar-image-plan");
+				if (!id) return;
+				const originalText = button.textContent || "Image Plan";
+				if (button instanceof HTMLButtonElement) {
+					button.disabled = true;
+					button.textContent = "Planning...";
+				}
+				setMessage("Building image prompt and editing plan...");
+				await window.bdlpNextPaint?.();
+				try {
+					const response = await fetch(`/api/content-calendar/items/${encodeURIComponent(id)}/image-plan`);
+					const payload = await response.json().catch(() => ({}));
+					if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not build image plan.");
+					renderImagePlan(payload.workflow);
+					setMessage("Image plan ready. No image API call happened.");
+				} catch (error) {
+					const message = error instanceof Error ? error.message : "Could not build image plan.";
+					setMessage(message);
+					showAlert("Image plan unavailable", message);
+				} finally {
 					if (button instanceof HTMLButtonElement) {
 						button.disabled = false;
 						button.textContent = originalText;
@@ -832,6 +1103,7 @@ function sourceSummary(sources: SourceReferenceRecord[]): string {
 				}
 				showBusy("Publishing to WordPress", "Uploading the cover image, creating the WordPress post, and saving the live URL back to Astro.");
 				setMessage("Publishing blog to WordPress...");
+				await window.bdlpNextPaint?.();
 				try {
 					const response = await fetch(`/api/wordpress/blogs/${encodeURIComponent(id)}/publish`, {
 						method: "POST",

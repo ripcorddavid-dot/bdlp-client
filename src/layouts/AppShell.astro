@@ -24,7 +24,7 @@ const displayName = currentUser?.name || (usersReady ? "Guest" : "Setup");
 const displayRole = currentUser?.role || (usersReady ? "not signed in" : "create account");
 const contextReadiness = getAiContextReadiness();
 const contextPageKeys = new Set(["business-overview", "business-info-scraper", "industry-news", "persona-builder", "website-context", "seo-content-map"]);
-const gatedPageKeys = new Set(["newsletter-builder", "content-calendar", "approved-content-calendar", "kimi-workspace"]);
+const gatedPageKeys = new Set(["campaign-builder", "automation-recipes", "lead-funnel-builder", "repurposing-engine", "newsletter-builder", "generated-work-library", "content-calendar", "approved-content-calendar", "kimi-workspace"]);
 const showContextFlow = contextPageKeys.has(active) || (gatedPageKeys.has(active) && !contextReadiness.ready);
 const visibleNavItems = navItems.filter((item) => !item.hidden);
 const navGroups = visibleNavItems.reduce<Array<{ label: string; items: typeof visibleNavItems }>>((groups, item) => {
@@ -229,6 +229,9 @@ const navGroups = visibleNavItems.reduce<Array<{ label: string; items: typeof vi
 			}
 
 			window.bdlpPreserveStableScroll = preserveStableScroll;
+			window.bdlpNextPaint = () => new Promise((resolve) => {
+				requestAnimationFrame(() => requestAnimationFrame(resolve));
+			});
 			window.bdlpNavigateStable = (targetUrl) => {
 				preserveStableScroll(targetUrl);
 				window.location.href = targetUrl;

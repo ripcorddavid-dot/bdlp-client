@@ -1,0 +1,69 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import { getPromptDefinitions, getPromptAuditReport, getPromptVersions } from "../server/prompt-studio-db";
+
+const audits = getPromptAuditReport(200);
+const definitions = new Map(getPromptDefinitions().map((definition) => [definition.id, definition]));
+
+function versionLabel(promptId: string, versionId: string): string {
+	if (!versionId) return "base prompt";
+	const version = getPromptVersions(promptId, 100).find((entry) => entry.id === versionId);
+	return version ? `v${version.version_number}` : "version recorded";
+}
+---
+
+<AppShell
+	active="prompt-audit-report"
+	eyebrow="Prompt Governance"
+	title="Prompt Audit Report"
+	intro="See which prompt/version was used for AI work, when it ran, which model handled it, and how it was recorded."
+>
+	<section class="bdlp-prompt-studio-toolbar">
+		<div>
+			<strong>Generation traceability</strong>
+			<p>New Kimi jobs log the prompt id, active version, prompt hash, model, channel, and job title before generation.</p>
+		</div>
+		<a class="button" href="/prompt-studio/">Back To Prompt Studio</a>
+	</section>
+
+	<section class="bdlp-prompt-audit-table">
+		{audits.length ? (
+			<table>
+				<thead>
+					<tr>
+						<th>Created</th>
+						<th>Prompt</th>
+						<th>Version</th>
+						<th>Job</th>
+						<th>Channel</th>
+						<th>Model</th>
+						<th>Hash</th>
+						<th>Notes</th>
+					</tr>
+				</thead>
+				<tbody>
+					{audits.map((audit) => (
+						<tr>
+							<td>{audit.created_at}</td>
+							<td>
+								<strong>{definitions.get(audit.prompt_id)?.label || audit.prompt_id}</strong>
+								<span>{audit.prompt_id}</span>
+							</td>
+							<td>{versionLabel(audit.prompt_id, audit.prompt_version_id)}</td>
+							<td>{audit.title || audit.job_id}</td>
+							<td>{audit.channel || "n/a"}</td>
+							<td>{audit.model}</td>
+							<td><code>{audit.prompt_hash.slice(0, 12)}</code></td>
+							<td>{audit.notes}</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		) : (
+			<div class="bdlp-empty-state">
+				<h2>No prompt audit events yet</h2>
+				<p>Run a Kimi generation after this update and BDLP will record which prompt/version was used.</p>
+			</div>
+		)}
+	</section>
+</AppShell>
