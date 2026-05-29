@@ -36,6 +36,7 @@ const navGroups = visibleNavItems.reduce<Array<{ label: string; items: typeof vi
 	}
 	return groups;
 }, []);
+const appBasePath = import.meta.env.BASE_URL;
 ---
 
 <!doctype html>
@@ -47,7 +48,8 @@ const navGroups = visibleNavItems.reduce<Array<{ label: string; items: typeof vi
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
 		<title>{title} | BDLP Astro</title>
-		<script is:inline>
+		<script is:inline define:vars={{ appBasePath }}>
+			window.bdlpBasePath = appBasePath;
 			try {
 				const params = new URLSearchParams(window.location.search);
 				const requestedTheme = params.get("theme") || params.get("bdlp_theme");
@@ -65,28 +67,11 @@ const navGroups = visibleNavItems.reduce<Array<{ label: string; items: typeof vi
 				document.documentElement.setAttribute("data-bdlp-theme", "light");
 			}
 		</script>
+		<script src={`${appBasePath}assets/bdlp-client-utils.js`}></script>
 	</head>
 	<body class={`bdlp-app-body bdlp-page-${active}`}>
 		<div class="bdlp-agent-admin-wrap">
 			<div class="bdlp-agent-app" data-bdlp-theme="light" style={brandStyle(profile)}>
-				<script is:inline>
-					try {
-						const params = new URLSearchParams(window.location.search);
-						const requestedTheme = params.get("theme") || params.get("bdlp_theme");
-						const savedTheme = requestedTheme === "dark" || requestedTheme === "light" ? "" : window.localStorage.getItem("bdlpThemeMode");
-						const theme = requestedTheme === "dark" || requestedTheme === "light"
-							? requestedTheme
-							: savedTheme === "dark" || savedTheme === "light"
-								? savedTheme
-								: window.matchMedia?.("(prefers-color-scheme: dark)").matches
-									? "dark"
-									: "light";
-						document.body.setAttribute("data-bdlp-theme", theme);
-						document.querySelector(".bdlp-agent-app")?.setAttribute("data-bdlp-theme", theme);
-					} catch (error) {
-						document.querySelector(".bdlp-agent-app")?.setAttribute("data-bdlp-theme", "light");
-					}
-				</script>
 				<input type="checkbox" id="bdlp-mobile-nav-toggle" class="bdlp-mobile-nav-toggle" hidden />
 				<label for="bdlp-mobile-nav-toggle" class="bdlp-mobile-nav-button" aria-label="Open navigation">
 					<span></span>
@@ -233,8 +218,9 @@ const navGroups = visibleNavItems.reduce<Array<{ label: string; items: typeof vi
 				requestAnimationFrame(() => requestAnimationFrame(resolve));
 			});
 			window.bdlpNavigateStable = (targetUrl) => {
-				preserveStableScroll(targetUrl);
-				window.location.href = targetUrl;
+				const resolved = typeof window.bdlpUrl === "function" ? window.bdlpUrl(targetUrl) : targetUrl;
+				preserveStableScroll(resolved);
+				window.location.href = resolved;
 			};
 			window.bdlpReloadStable = () => {
 				preserveStableScroll(window.location.href);
@@ -303,7 +289,7 @@ const navGroups = visibleNavItems.reduce<Array<{ label: string; items: typeof vi
 				});
 			});
 		</script>
-		<script src="/assets/field-ai-assist.js" defer></script>
-		<script src="/assets/bdlp-interactions.js" defer></script>
+		<script src={`${appBasePath}assets/field-ai-assist.js`} defer></script>
+		<script src={`${appBasePath}assets/bdlp-interactions.js`} defer></script>
 	</body>
 </html>

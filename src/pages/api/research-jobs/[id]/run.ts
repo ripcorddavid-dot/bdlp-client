@@ -1,4 +1,6 @@
 import type { APIRoute } from "astro";
+import { jsonAccepted, jsonError, jsonOk } from "../../../../server/api-response";
+import { isAsyncRequest, scheduleBackgroundRun, trackBackgroundRun } from "../../../../server/async-route";
 import { getResearchJob, runResearchJob, type ResearchJob } from "../../../../server/research-db";
 
 export const prerender = false;
@@ -24,52 +26,22 @@ export const POST: APIRoute = async ({ params, request }) => {
 	try {
 		const id = params.id || "";
 		const payload = (await request.json().catch(() => ({}))) as { async?: unknown };
-		if (payload.async === true || payload.async === "1") {
+		if (isAsyncRequest(payload.async)) {
 			const existing = getResearchJob(id);
 			if (!existing) throw new Error("Research job not found.");
 			if (existing.status === "running") {
-				return Response.json(
-					{
-						ok: true,
-						accepted: true,
-						job: jobSummary(existing),
-					},
-					{ status: 202 },
-				);
+				return jsonAccepted({ job: jobSummary(existing) });
 			}
 			if (!activeRuns.has(id)) {
-				const run = new Promise<ResearchJob>((resolve, reject) => {
-					setTimeout(() => {
-						runResearchJob(id).then(resolve, reject);
-					}, 0);
-				});
-				activeRuns.set(id, run);
-				run.catch(() => undefined).finally(() => activeRuns.delete(id));
+				trackBackgroundRun(activeRuns, id, () => runResearchJob(id));
 			}
 			const queued = getResearchJob(id) || existing;
-			return Response.json(
-				{
-					ok: true,
-					accepted: true,
-					job: jobSummary(queued),
-				},
-				{ status: 202 },
-			);
+			return jsonAccepted({ job: jobSummary(queued) });
 		}
 
 		const job = await runResearchJob(id);
-
-		return Response.json({
-			ok: true,
-			job,
-		});
+		return jsonOk({ job });
 	} catch (error) {
-		return Response.json(
-			{
-				ok: false,
-				message: error instanceof Error ? error.message : "Could not run research job.",
-			},
-			{ status: 400 },
-		);
+		return jsonError(error, "Could not run research job.");
 	}
 };

@@ -112,9 +112,9 @@ test("post generator saves GPT Image prompts without auto-spending renders", () 
 	assert.doesNotMatch(kimiDb, /Image generation parked for the next image-provider pass/);
 
 	for (const expected of [
-		"waitForJob",
+		"pollKimiJob",
+		"bdlpPollUntil",
 		"?summary=1",
-		"function nextPaint",
 		"wait: false",
 		"generation_started=1",
 		"Kimi text generation started in the background",
@@ -137,8 +137,8 @@ test("post generator saves GPT Image prompts without auto-spending renders", () 
 	assert.match(kimiRunRoute, /activeRuns/);
 	assert.match(kimiRunRoute, /startWorkerRun/);
 	assert.match(kimiRunRoute, /kimi-job-worker\.mjs/);
-	assert.match(kimiRunRoute, /payload\.async === true/);
-	assert.match(kimiRunRoute, /status: 202/);
+	assert.match(kimiRunRoute, /async-route/);
+	assert.match(kimiRunRoute, /jsonAccepted/);
 
 	const kimiJobRoute = read("src/pages/api/kimi/jobs/[id].ts");
 	assert.match(kimiJobRoute, /summaryOnly/);

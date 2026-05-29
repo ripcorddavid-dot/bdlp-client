@@ -159,7 +159,7 @@ const priorityControls = [
 			<div>
 				<p class="bdlp-agent-eyebrow">AI Generation</p>
 				<h3 data-kimi-generation-modal-title>Generating drafts.</h3>
-				<p data-kimi-generation-modal-copy>Reading context, news, personas, and schedule settings. Keep this tab open.</p>
+				<p data-kimi-generation-modal-copy>Starting the job in the background. This page stays responsive while drafts are saved.</p>
 				<div class="bdlp-kimi-progress" data-kimi-generation-progress aria-hidden="true">
 					<span></span>
 				</div>
@@ -173,7 +173,7 @@ const priorityControls = [
 			<div>
 				<p class="bdlp-agent-eyebrow">AI Chat</p>
 				<h3>Reading the workspace.</h3>
-				<p>Checking saved context before replying. Keep this tab open.</p>
+				<p>Kimi is replying in the background. You can keep using this page while the answer loads.</p>
 			</div>
 		</div>
 	</div>
@@ -1061,56 +1061,38 @@ const priorityControls = [
 			}
 		});
 
-		function sleep(ms) {
-			return new Promise((resolve) => window.setTimeout(resolve, ms));
-		}
-
-		function nextPaint() {
-			return new Promise((resolve) => {
-				window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
+		async function pollKimiJob(id, onProgress) {
+			const payload = await window.bdlpPollUntil({
+				fetchStatus: () => window.bdlpFetchJson(`/api/kimi/jobs/${encodeURIComponent(id)}?summary=1`),
+				isComplete: (result) => result.job?.status === "complete",
+				isFailed: (result) => result.job?.status === "failed",
+				getFailureMessage: (result) => result.job?.error || "Kimi generation failed.",
+				onProgress: (result) => onProgress?.(result.job),
+				timeoutMessage: "Kimi generation is still running. Open Saved Jobs to check the latest status.",
 			});
-		}
-
-		async function fetchJob(id) {
-			const response = await fetch(`/api/kimi/jobs/${encodeURIComponent(id)}?summary=1`);
-			const payload = await response.json();
-			if (!response.ok || !payload.ok) throw new Error(payload.message || "Could not read Kimi job status.");
 			return payload.job;
 		}
 
-		async function waitForJob(id) {
-			let delay = 1200;
-			for (let attempt = 0; attempt < 180; attempt += 1) {
-				const job = await fetchJob(id);
-				const progress = Number(job.progress || 0);
-				setGenerationStatus(`${job.stage || "Generating"} (${progress}%)`);
-				setGenerationModal(job.stage || "Generating drafts.", "BDLP is saving draft text and calendar records. Images stay queued for review.", progress);
-				if (job.status === "complete") return job;
-				if (job.status === "failed") throw new Error(job.error || "Kimi generation failed.");
-				await sleep(delay);
-				delay = Math.min(2800, delay + 150);
-			}
-			throw new Error("Kimi generation is still running. Open Saved Jobs to check the latest status.");
-		}
-
 		async function createAndRunJob(payload, options = {}) {
-			const createResponse = await fetch("/api/kimi/jobs", {
+			const created = await window.bdlpFetchJson("/api/kimi/jobs", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(payload),
 			});
-			const created = await createResponse.json();
-			if (!createResponse.ok || !created.ok) throw new Error(created.message || "Could not create Kimi job.");
-
-			const runResponse = await fetch(`/api/kimi/jobs/${encodeURIComponent(created.job.id)}/run`, {
+			const ran = await window.bdlpFetchJson(`/api/kimi/jobs/${encodeURIComponent(created.job.id)}/run`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ async: Boolean(options.async) }),
 			});
-			const ran = await runResponse.json();
-			if (!runResponse.ok || !ran.ok) throw new Error(ran.message || "Could not run Kimi job.");
 			if (options.async && options.wait === false) return ran.job || created.job;
-			return options.async ? waitForJob(created.job.id) : ran.job;
+			if (options.async) {
+				return pollKimiJob(created.job.id, options.onProgress || ((job) => {
+					const progress = Number(job.progress || 0);
+					setGenerationStatus(`${job.stage || "Generating"} (${progress}%)`);
+					setGenerationModal(job.stage || "Generating drafts.", "BDLP is saving draft text and calendar records. Images stay queued for review.", progress);
+				}));
+			}
+			return ran.job;
 		}
 
 		generationForm?.addEventListener("submit", async (event) => {
@@ -1137,13 +1119,13 @@ const priorityControls = [
 			setGenerationStatus("AI is generating draft content. Please do not click away while this is running.");
 			setGenerationModal("Starting generation.", "Creating the job and preparing workspace context.", 8);
 			showGenerationModal();
-			await nextPaint();
+			await window.bdlpNextPaint?.();
 
 			try {
 				const job = await createAndRunJob(payload, { async: true, wait: false });
 				setGenerationStatus("Kimi text generation started in the background. Open the review calendar after it finishes.");
 				setGenerationModal("Kimi is writing drafts.", "The browser is free now. Text drafts are being saved in the background; images stay queued for the calendar.", 36);
-				await sleep(650);
+				await window.bdlpSleep?.(650);
 				const targetUrl = `/kimi-workspace/?bdlp_tab=jobs&job=${encodeURIComponent(job.id)}&generation_started=1`;
 				if (typeof window.bdlpNavigateStable === "function") {
 					window.bdlpNavigateStable(targetUrl);
@@ -1170,15 +1152,24 @@ const priorityControls = [
 			chatHistory.push({ role: "user", content: message });
 			chatInput.value = "";
 			chatInput.disabled = true;
-			setChatStatus("Reading Astro workspace context. Please do not click away while this is running.");
+			setChatStatus("Starting Kimi in the background...");
 			showChatModal();
 
 			try {
-				const job = await createAndRunJob({
-					kind: "chat",
-					message,
-					history: chatHistory.slice(-8),
-				});
+				const job = await createAndRunJob(
+					{
+						kind: "chat",
+						message,
+						history: chatHistory.slice(-8),
+					},
+					{
+						async: true,
+						onProgress: (activeJob) => {
+							const progress = Number(activeJob.progress || 0);
+							setChatStatus(`${activeJob.stage || "Thinking"} (${progress}%)`);
+						},
+					},
+				);
 				const reply = job.output?.text || "Kimi saved a response, but no text was returned.";
 				appendChatMessage("assistant", reply);
 				chatHistory.push({ role: "assistant", content: reply });
@@ -1210,5 +1201,23 @@ const priorityControls = [
 				}
 			});
 		});
+
+		const pageParams = new URLSearchParams(window.location.search);
+		const pendingGenerationJobId = pageParams.get("generation_started") === "1" ? pageParams.get("job") : "";
+		if (pendingGenerationJobId) {
+			showGenerationModal();
+			setGenerationModal("Kimi is writing drafts.", "This page will refresh when the background job finishes.", 24);
+			pollKimiJob(pendingGenerationJobId, (job) => {
+				const progress = Number(job.progress || 0);
+				setGenerationModal(job.stage || "Generating drafts.", "Drafts are being saved in SQLite. Images stay queued for review.", progress);
+			})
+				.then(() => {
+					window.bdlpReloadStable?.();
+				})
+				.catch((error) => {
+					hideGenerationModal();
+					setGenerationStatus(error instanceof Error ? error.message : "Kimi generation failed.");
+				});
+		}
 	</script>
 </AppShell>

@@ -161,7 +161,7 @@ const applySuggestions = latest
 			<div>
 				<p class="bdlp-agent-eyebrow">Website Context Scan</p>
 				<h3>Website is being scraped for context, please wait.</h3>
-				<p>Astro is reading the website, discovering internal pages, extracting style signals, services, CTAs, and brand voice. Please do not click away while this is running.</p>
+				<p>Astro reads the website in the background, discovers internal pages, and extracts style signals, services, CTAs, and brand voice. This page stays responsive.</p>
 			</div>
 		</div>
 	</div>
@@ -470,6 +470,41 @@ const applySuggestions = latest
 				if (applyStatus) applyStatus.textContent = error instanceof Error ? error.message : "Website context could not be applied.";
 			}
 		});
+
+		async function pollWebsiteScan(scanId) {
+			showScanModal();
+			if (status) status.textContent = "Website scan running in the background. Progress updates automatically.";
+			await window.bdlpPollUntil({
+				fetchStatus: () => window.bdlpFetchJson(`/api/website-context/scrape?id=${encodeURIComponent(scanId)}`),
+				isComplete: (payload) => payload.scan?.status === "complete",
+				isFailed: (payload) => payload.scan?.status === "failed",
+				getFailureMessage: (payload) => payload.scan?.error || "Website context scan failed.",
+				onProgress: (payload) => {
+					if (status) {
+						status.textContent = `Scanning ${payload.scan?.domain || "website"} (${payload.scan?.pages_scanned || 0} page(s) so far)...`;
+					}
+				},
+				timeoutMessage: "Website scan is still running. Reload this page to check the latest status.",
+			});
+			hideScanModal();
+			if (status) status.textContent = "Website scan complete. Reloading saved context...";
+			window.bdlpReloadStable?.();
+		}
+
+		const pageParams = new URLSearchParams(window.location.search);
+		if (pageParams.get("scan_started") === "1") {
+			const pendingScanId = pageParams.get("scan");
+			if (pendingScanId) {
+				pollWebsiteScan(pendingScanId).catch((error) => {
+					hideScanModal();
+					if (status) status.textContent = error instanceof Error ? error.message : "Website context scan failed.";
+					if (submit instanceof HTMLButtonElement) {
+						submit.disabled = false;
+						submit.textContent = "Run Website Context Scan";
+					}
+				});
+			}
+		}
 
 		form?.addEventListener("submit", async (event) => {
 			event.preventDefault();

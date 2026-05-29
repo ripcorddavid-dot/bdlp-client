@@ -1,4 +1,6 @@
 import type { APIRoute } from "astro";
+import { jsonAccepted, jsonError, jsonOk } from "../../../server/api-response";
+import { isAsyncRequest, trackSingletonRun } from "../../../server/async-route";
 import { processQueuedCalendarImages, type SocialImageQueueRunResult } from "../../../server/social-image-db";
 
 export const prerender = false;
@@ -8,23 +10,22 @@ let activeQueueRun: Promise<SocialImageQueueRunResult> | null = null;
 export const POST: APIRoute = async ({ request }) => {
 	try {
 		const payload = (await request.json().catch(() => ({}))) as { limit?: unknown; includeFailed?: unknown; async?: unknown };
-		if (payload.async === true || payload.async === "1") {
+		if (isAsyncRequest(payload.async)) {
 			if (!activeQueueRun) {
-				activeQueueRun = new Promise<SocialImageQueueRunResult>((resolve, reject) => {
-					setTimeout(() => {
+				const tracked = trackSingletonRun(
+					activeQueueRun,
+					() =>
 						processQueuedCalendarImages({
 							limit: Number(payload.limit) || undefined,
 							includeFailed: payload.includeFailed !== false,
-						}).then(resolve, reject);
-					}, 0);
-				});
-				activeQueueRun.catch(() => undefined).finally(() => {
-					activeQueueRun = null;
-				});
+						}),
+					() => {
+						activeQueueRun = null;
+					},
+				);
+				activeQueueRun = tracked.promise;
 			}
-			return Response.json({
-				ok: true,
-				accepted: true,
+			return jsonAccepted({
 				result: {
 					ok: true,
 					attempted: 0,
@@ -35,18 +36,15 @@ export const POST: APIRoute = async ({ request }) => {
 					message: "Image queue processing started in the background.",
 					results: [],
 				},
-			}, { status: 202 });
+			});
 		}
 
 		const result = await processQueuedCalendarImages({
 			limit: Number(payload.limit) || undefined,
 			includeFailed: payload.includeFailed !== false,
 		});
-		return Response.json({ ok: true, result });
+		return jsonOk({ result });
 	} catch (error) {
-		return Response.json(
-			{ ok: false, message: error instanceof Error ? error.message : "Could not process image queue." },
-			{ status: 500 },
-		);
+		return jsonError(error, "Could not process image queue.", 500);
 	}
 };

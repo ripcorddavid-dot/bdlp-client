@@ -327,7 +327,7 @@ const snapshotCards: SnapshotCard[] = [
 			<div>
 				<p class="bdlp-agent-eyebrow">Business Info Scraper</p>
 				<h3>Research is being compiled, please wait.</h3>
-				<p>The scraper is reading the saved business context, source notes, and research flow before saving a brief to SQLite. Please do not click away while this is running.</p>
+				<p>The scraper runs in the background from saved business context and source notes before saving a brief to SQLite. This page stays responsive.</p>
 			</div>
 		</div>
 	</div>
@@ -360,6 +360,38 @@ const snapshotCards: SnapshotCard[] = [
 			if (progressValue) progressValue.textContent = `${job.progress || 0}%`;
 			if (progressFill instanceof HTMLElement) progressFill.style.width = `${job.progress || 0}%`;
 			if (jobLabel) jobLabel.textContent = job.id ? `Latest job ${job.id}` : "Research job created.";
+		}
+
+		async function pollResearchJob(jobId) {
+			showResearchModal();
+			setStatus("Research is running in the background. Progress updates automatically.");
+			await window.bdlpPollUntil({
+				fetchStatus: () => window.bdlpFetchJson(`/api/research-jobs/${encodeURIComponent(jobId)}`),
+				isComplete: (payload) => payload.job?.status === "complete",
+				isFailed: (payload) => payload.job?.status === "failed",
+				getFailureMessage: (payload) => payload.job?.error || "Research job failed.",
+				onProgress: (payload) => setProgress(payload.job),
+				maxAttempts: 120,
+				timeoutMessage: "Research is still running. Reload this page to check the latest status.",
+			});
+			hideResearchModal();
+			setStatus("Research complete. Reloading saved brief...");
+			window.bdlpReloadStable?.();
+		}
+
+		const pageParams = new URLSearchParams(window.location.search);
+		if (pageParams.get("research_started") === "1") {
+			const pendingJobId = pageParams.get("job");
+			if (pendingJobId) {
+				pollResearchJob(pendingJobId).catch((error) => {
+					hideResearchModal();
+					setStatus(error instanceof Error ? error.message : "Research job failed.");
+					if (startButton instanceof HTMLButtonElement) {
+						startButton.disabled = false;
+						startButton.textContent = "Start Business Info Scrape";
+					}
+				});
+			}
 		}
 
 		form?.addEventListener("submit", async (event) => {

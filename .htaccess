@@ -5,7 +5,7 @@ RewriteEngine On
 RewriteBase /bdlp-client/
 
 # Keep the Apache front door from serving source, secrets, runtime data, or local tooling.
-RewriteRule ^(?:\.|data(?:/|$)|dist(?:/|$)|node_modules(?:/|$)|src(?:/|$)|tests(?:/|$)|tools(?:/|$)|ai-video-worker(?:/|$)|\.wordpress-sandbox(?:/|$)|\.codex[^/]*(?:/|$)|\.astro(?:/|$)|\.vscode(?:/|$)|n8n-local(?:/|$)|bdlp-email-assets(?:/|$)|public/uploads(?:/|$)) - [F,L]
+RewriteRule ^(?:lib(?:/|$)|views(?:/|$)|\.|data(?:/|$)|dist(?:/|$)|node_modules(?:/|$)|src(?:/|$)|tests(?:/|$)|tools(?:/|$)|ai-video-worker(?:/|$)|\.wordpress-sandbox(?:/|$)|\.codex[^/]*(?:/|$)|\.astro(?:/|$)|\.vscode(?:/|$)|n8n-local(?:/|$)|bdlp-email-assets(?:/|$)|public/uploads(?:/|$)) - [F,L]
 
 <FilesMatch "^(?:\.env(?:\..*)?|Dockerfile|package(?:-lock)?\.json|tsconfig\.json|astro\.config\.mjs|ASTRO_HANDOFF\.md|README\.md|.*\.(?:sqlite|sqlite-shm|sqlite-wal|db|log|err|out|cmd|ps1|mjs|ts|astro|py|pyc|lock|bak|backup))$">
 	Require all denied

@@ -32,7 +32,8 @@ test("production environment example defaults are locked down", () => {
 	const envExample = read(".env.example");
 
 	assert.match(envExample, /^BDLP_REQUIRE_AUTH=true$/m);
-	assert.match(envExample, /^BDLP_ALLOWED_ORIGINS=$/m);
+	assert.match(envExample, /^BDLP_BASE_PATH=\/bdlp-client$/m);
+	assert.match(envExample, /BDLP_ALLOWED_ORIGINS=http:\/\/localhost\/bdlp-client/);
 	assert.match(envExample, /^BDLP_BACKUP_DIR=\.\/data\/backups$/m);
 	assert.match(envExample, /^BDLP_SECRET_KEY=$/m);
 	assert.match(envExample, /^BDLP_N8N_TOKEN=$/m);
@@ -85,9 +86,9 @@ test("portable customer package can run without XAMPP or global Node", () => {
 	const productDoc = read("PORTABLE_PRODUCT.md");
 
 	assert.equal(pkg.scripts["portable:release"], "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\\create-portable-release.ps1");
-	for (const script of [start, stop, status]) {
+	assert.match(start, /tools\\bdlp-xampp-start\.cmd/);
+	for (const script of [stop, status]) {
 		assert.match(script, /tools\\portable-/);
-		assert.doesNotMatch(script, /xampp/i);
 		assert.doesNotMatch(script, /npm install/i);
 	}
 	for (const expected of [
@@ -132,7 +133,7 @@ test("wordpress publishing route accepts only session or automation-token caller
 	const workflow = JSON.parse(read("n8n-local/workflows/bdlp-content-handoff.workflow.json"));
 	const publishNode = workflow.nodes.find((node) => node.name === "Publish WordPress blog");
 
-	assert.match(middleware, /pathname\.startsWith\("\/api\/wordpress\/blogs\/"\)/);
+	assert.match(middleware, /isAutomationApiPath/);
 	assert.match(publishRoute, /authorizeAutomationRequest/);
 	assert.match(publishRoute, /getCurrentUser/);
 	assert.match(publishRoute, /status: 403/);
@@ -213,7 +214,9 @@ test("app polish layer provides motion, toasts, status, and form feedback", () =
 	assert.match(appCss, /\.bdlp-form-dirty-indicator/);
 	assert.match(appCss, /\.bdlp-chip\[class\*="is-status-"\]/);
 	assert.match(appCss, /@keyframes bdlp-skeleton-shimmer/);
-	assert.match(appShell, /\/assets\/bdlp-interactions\.js/);
+	assert.match(appShell, /assets\/bdlp-interactions\.js/);
+	assert.match(appShell, /assets\/bdlp-client-utils\.js/);
+	assert.match(appShell, /window\.bdlpBasePath/);
 	assert.match(interactions, /window\.bdlpToast\s*=\s*showToast/);
 	assert.match(interactions, /new MutationObserver/);
 	assert.match(interactions, /is-entering/);
@@ -395,15 +398,18 @@ test("ai production prompts prefer human, specific, entertaining copy over gener
 	assert.doesNotMatch(kimiDb, /buildVideoPromptForItem/);
 });
 
-test("apache front door redirects web visitors to the requesting host, not localhost", () => {
+test("apache front door proxies web visitors through the XAMPP mount path", () => {
 	const frontDoor = read("index.php");
+	const frontDoorPath = read("lib/bdlp-path.php");
+	const frontDoorProxy = read("lib/bdlp-proxy.php");
 	const startScript = read("tools/bdlp-localhost-start.cmd");
 
-	assert.match(frontDoor, /BDLP_PUBLIC_ASTRO_URL/);
-	assert.match(frontDoor, /\$_SERVER\['HTTP_HOST'\]/);
-	assert.match(frontDoor, /\$publicTarget/);
+	assert.match(frontDoorPath, /BDLP_PUBLIC_ASTRO_URL/);
+	assert.match(frontDoorPath, /\$_SERVER\['HTTP_HOST'\]/);
+	assert.match(frontDoorProxy, /bdlp_rewrite_location/);
+	assert.match(frontDoor, /bdlp_proxy_request/);
 	assert.doesNotMatch(frontDoor, /header\('Location: ' \. \$target/);
-	assert.match(startScript, /set "HOST=0\.0\.0\.0"/);
+	assert.match(startScript, /bdlp-xampp-start\.cmd/);
 });
 
 test("login is a standalone public screen and settings owns user management", () => {

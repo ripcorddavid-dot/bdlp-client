@@ -1,6 +1,9 @@
 import type { APIRoute } from "astro";
+import { jsonAccepted, jsonError, jsonOk } from "../../../server/api-response";
+import { isAsyncRequest, scheduleBackgroundRun } from "../../../server/async-route";
 import {
 	createWebsiteContextScan,
+	getWebsiteContextScan,
 	runWebsiteContextScan,
 	runWebsiteContextScanById,
 	type WebsiteContextInput,
@@ -29,25 +32,33 @@ function scanSummary(scan: WebsiteContextScan) {
 	};
 }
 
+export const GET: APIRoute = ({ url }) => {
+	const id = String(url.searchParams.get("id") || "").trim();
+	if (!id) {
+		return jsonError("Missing website context scan id.", "Missing website context scan id.");
+	}
+
+	const scan = getWebsiteContextScan(id);
+	if (!scan) {
+		return jsonError("Website context scan was not found.", "Website context scan was not found.", 404);
+	}
+
+	return jsonOk({
+		ok: scan.status === "complete",
+		scan: scanSummary(scan),
+	});
+};
+
 export const POST: APIRoute = async ({ request }) => {
 	try {
 		const payload = (await request.json().catch(() => ({}))) as WebsiteContextRequest;
 		const summaryOnly = payload.summary === true || payload.summary === "1";
-		if (payload.async === true || payload.async === "1") {
+		if (isAsyncRequest(payload.async)) {
 			const scan = createWebsiteContextScan(payload);
-			setTimeout(() => {
-				runWebsiteContextScanById(scan.id).catch(() => {
-					// runWebsiteContextScanById records normal scan failures in SQLite.
-				});
-			}, 0);
-			return Response.json(
-				{
-					ok: true,
-					accepted: true,
-					scan: scanSummary(scan),
-				},
-				{ status: 202 },
-			);
+			scheduleBackgroundRun(() => runWebsiteContextScanById(scan.id)).catch(() => {
+				// runWebsiteContextScanById records normal scan failures in SQLite.
+			});
+			return jsonAccepted({ scan: scanSummary(scan) });
 		}
 
 		const scan = await runWebsiteContextScan(payload);
@@ -59,12 +70,6 @@ export const POST: APIRoute = async ({ request }) => {
 			{ status: scan.status === "complete" ? 200 : 400 },
 		);
 	} catch (error) {
-		return Response.json(
-			{
-				ok: false,
-				message: error instanceof Error ? error.message : "Website context scan failed.",
-			},
-			{ status: 400 },
-		);
+		return jsonError(error, "Website context scan failed.");
 	}
 };

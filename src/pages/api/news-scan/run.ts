@@ -1,4 +1,6 @@
 import type { APIRoute } from "astro";
+import { jsonAccepted, jsonError, jsonOk } from "../../../server/api-response";
+import { isAsyncRequest, trackSingletonRun } from "../../../server/async-route";
 import { getFreshNewsItems, getLatestNewsScanRun, getNewsSources, runNewsScan, type NewsScanRun } from "../../../server/news-db";
 
 export const prerender = false;
@@ -6,33 +8,30 @@ export const prerender = false;
 let activeNewsScan: Promise<NewsScanRun> | null = null;
 
 export const POST: APIRoute = async ({ request }) => {
-	const payload = (await request.json().catch(() => ({}))) as { async?: unknown };
-	if (payload.async === true || payload.async === "1") {
-		if (!activeNewsScan) {
-			activeNewsScan = new Promise<NewsScanRun>((resolve, reject) => {
-				setTimeout(() => {
-					runNewsScan("manual").then(resolve, reject);
-				}, 0);
-			});
-			activeNewsScan.catch(() => undefined).finally(() => {
-				activeNewsScan = null;
+	try {
+		const payload = (await request.json().catch(() => ({}))) as { async?: unknown };
+		if (isAsyncRequest(payload.async)) {
+			if (!activeNewsScan) {
+				const tracked = trackSingletonRun(activeNewsScan, () => runNewsScan("manual"), () => {
+					activeNewsScan = null;
+				});
+				activeNewsScan = tracked.promise;
+			}
+			return jsonAccepted({
+				run: getLatestNewsScanRun(),
+				sources: getNewsSources(100),
+				items: getFreshNewsItems(24),
 			});
 		}
-		return Response.json({
-			ok: true,
-			accepted: true,
-			run: getLatestNewsScanRun(),
+
+		const run = await runNewsScan("manual");
+		return jsonOk({
+			ok: run.status === "complete",
+			run,
 			sources: getNewsSources(100),
 			items: getFreshNewsItems(24),
-		}, { status: 202 });
+		});
+	} catch (error) {
+		return jsonError(error, "Could not run news scan.");
 	}
-
-	const run = await runNewsScan("manual");
-
-	return Response.json({
-		ok: run.status === "complete",
-		run,
-		sources: getNewsSources(100),
-		items: getFreshNewsItems(24),
-	});
 };

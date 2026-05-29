@@ -15,6 +15,20 @@ Astro/SQLite replacement for the BDLP WordPress client software.
 
 The local dev URL is `http://127.0.0.1:4321/`.
 
+For XAMPP on this machine, use the Apache front door:
+
+```txt
+http://localhost/bdlp-client/
+```
+
+If the app is not already running, double-click `BDLP-Start.cmd` in the project folder or run:
+
+```cmd
+tools\bdlp-xampp-start.cmd
+```
+
+XAMPP Apache must be running. The PHP front door proxies requests to the Astro server on port `4321`.
+
 ## Runtime State
 
 The app stores its runtime data in SQLite at `BDLP_ASTRO_DB_PATH`, defaulting to `./data/bdlp.sqlite`.
